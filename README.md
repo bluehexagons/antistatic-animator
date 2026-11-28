@@ -145,7 +145,7 @@ current parity audit and known gaps.
 Automated via GitHub Actions:
 
 - `CI` workflow runs type-check, lint, tests, and build on Linux and Windows
-  for pushes and pull requests targeting `main`, version tags, and manual dispatch
+  for pushes to `main`, version tags, and manual dispatch
 - `Release` workflow publishes packages on `v*` tags
 
 Use the [desktop release QA checklist](docs/desktop-release-qa.md) to validate
