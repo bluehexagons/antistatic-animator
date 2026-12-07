@@ -145,8 +145,10 @@ current parity audit and known gaps.
 Automated via GitHub Actions:
 
 - `CI` workflow runs type-check, lint, tests, and build on Linux and Windows
-  for pushes to `main`, version tags, and manual dispatch
-- `Release` workflow publishes packages on `v*` tags
+  for maintainer pushes to `main` or version tags and for maintainer dispatches.
+- `Release` workflow publishes packages on maintainer pushes of `v*` tags.
+- `GitHub Pages` builds the renderer on maintainer pushes to `main` and on
+  maintainer dispatches. Only the deployment job has Pages write access.
 
 Use the [desktop release QA checklist](docs/desktop-release-qa.md) to validate
 the extracted app, native dialogs, and filesystem integration.
