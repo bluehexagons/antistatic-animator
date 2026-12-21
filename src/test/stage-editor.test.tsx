@@ -263,6 +263,7 @@ describe('stage document operations', () => {
       knockback: 18,
       angle: 75,
       cooldown: 45,
+      cooldownGroup: 'moving hazard',
       meteor: true,
     };
     stage.scene.windZones = [
@@ -282,6 +283,8 @@ describe('stage document operations', () => {
       validateStageDocument(stage).some((issue) => issue.message.includes('duplicate id'))
     ).toBe(true);
     stage.scene.windZones.pop();
+    stage.scene.collision![0].hazard = { damage: 1, cooldownGroup: '  ' };
+    expect(validateStageDocument(stage).length).toBeGreaterThan(0);
     stage.scene.collision![0].hazard = { instantKO: true };
     expect(validateStageDocument(stage)).toEqual([]);
     stage.scene.collision![0].hazard = { damage: 1, instantKO: true } as never;
@@ -377,6 +380,39 @@ describe('stage document operations', () => {
     expect(validateStageDocument(stage).some((issue) => issue.message.includes('<= 64'))).toBe(
       true
     );
+  });
+
+  it('opens and saves stages with caustics, pulsing sky fog and current particle sprites', () => {
+    const stage = createStageDocument('Scenery effects');
+    stage.lighting = {
+      ...stage.lighting,
+      caustics: {
+        center: [0, -10, 0],
+        halfSize: [20, 30, 40],
+        color: [0.2, 0.4, 0.6],
+        wavelength: 40,
+      },
+    };
+    stage.scene.effects = {
+      fogVolumes: [
+        { id: 'fog', affectsSky: true, densityPulse: { period: 12, amount: 0.25, phase: 0.3 } },
+      ],
+      particleEmitters: (['spark', 'crystal', 'mineral', 'metal', 'ember'] as const).map(
+        (sprite) => ({
+          id: sprite,
+          sprite,
+        })
+      ),
+    };
+
+    const source = JSON.stringify(stage);
+    const opened = parseStageDocument(source);
+    expect(opened.issues).toEqual([]);
+    expect(opened.document).toEqual(stage);
+    const renamed = { ...opened.document!, name: 'Edited scenery' };
+    const saved = parseStageDocument(renderStageFile(source, renamed));
+    expect(saved.issues).toEqual([]);
+    expect(saved.document).toEqual({ ...stage, name: 'Edited scenery' });
   });
 
   it('preserves mesh maps and smooth clearcoat in saved palettes', () => {

@@ -321,6 +321,7 @@
         "knockback": { "type": "number", "minimum": 0 },
         "angle": { "type": "number" },
         "cooldown": { "type": "integer", "minimum": 1 },
+        "cooldownGroup": { "$ref": "#/$defs/id" },
         "meteor": { "const": true },
         "instantKO": { "const": true }
       },
@@ -407,6 +408,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "preset": { "enum": ["haze", "ground-mist"] },
+        "affectsSky": { "type": "boolean" },
         "axisScale": {
           "type": "array",
           "minItems": 3,
@@ -416,6 +418,16 @@
         "position": { "$ref": "#/$defs/vec3" },
         "radius": { "type": "number", "exclusiveMinimum": 0 },
         "density": { "type": "number", "minimum": 0 },
+        "densityPulse": {
+          "type": "object",
+          "properties": {
+            "period": { "type": "number", "minimum": 1, "maximum": 60 },
+            "amount": { "type": "number", "minimum": 0, "maximum": 1 },
+            "phase": { "type": "number", "minimum": 0, "maximum": 1 }
+          },
+          "required": ["period", "amount"],
+          "additionalProperties": false
+        },
         "feather": { "type": "number", "minimum": 0, "maximum": 1 },
         "color": { "$ref": "#/$defs/vec3" }
       },
@@ -536,6 +548,27 @@
       },
       "additionalProperties": false
     },
+    "caustics": {
+      "type": "object",
+      "required": ["center", "halfSize", "color", "wavelength"],
+      "properties": {
+        "center": { "$ref": "#/$defs/localReflectionPosition" },
+        "halfSize": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "number", "minimum": 1, "maximum": 1000000 }
+        },
+        "color": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "number", "minimum": 0, "maximum": 4 }
+        },
+        "wavelength": { "type": "number", "minimum": 4, "maximum": 10000 }
+      },
+      "additionalProperties": false
+    },
     "lighting": {
       "type": "object",
       "properties": {
@@ -560,6 +593,7 @@
           "items": { "$ref": "#/$defs/localReflectionProbe" }
         },
         "lowQualityFill": { "$ref": "#/$defs/lowQualityFill" },
+        "caustics": { "$ref": "#/$defs/caustics" },
         "environmentMap": { "type": "string" },
         "environmentRotation": { "type": "number" },
         "fogNear": { "type": "number" },
@@ -599,7 +633,22 @@
           "oneOf": [{ "$ref": "#/$defs/finiteNumber" }, { "$ref": "#/$defs/range" }]
         },
         "geometry": { "type": "boolean" },
-        "sprite": { "enum": ["diamond", "soft", "bubble", "wisp", "petal", "star", "impact"] },
+        "sprite": {
+          "enum": [
+            "diamond",
+            "soft",
+            "bubble",
+            "wisp",
+            "petal",
+            "star",
+            "impact",
+            "spark",
+            "crystal",
+            "mineral",
+            "metal",
+            "ember"
+          ]
+        },
         "lightProbability": { "type": "number", "minimum": 0, "maximum": 1 },
         "lightRange": { "type": "number", "minimum": 0, "maximum": 128 },
         "lightRadius": { "type": "number", "minimum": 0.01, "maximum": 32 },

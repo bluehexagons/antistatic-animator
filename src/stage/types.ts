@@ -152,6 +152,7 @@ export type StageHazard =
       knockback?: number;
       angle?: number;
       cooldown?: number;
+      cooldownGroup?: string;
       meteor?: true;
     };
 
@@ -206,9 +207,11 @@ export interface StageDiffuseProbes {
 
 export interface StageFogVolume {
   id: string;
+  affectsSky?: boolean;
   position?: Vec3;
   radius?: number;
   density?: number;
+  densityPulse?: { period: number; amount: number; phase?: number };
   color?: Vec3;
 }
 
@@ -227,7 +230,19 @@ export interface StageParticleEmitter {
   lifetime?: NumberRange;
   gravity?: number | NumberRange;
   geometry?: boolean;
-  sprite?: 'diamond' | 'soft' | 'bubble';
+  sprite?:
+    | 'diamond'
+    | 'soft'
+    | 'bubble'
+    | 'wisp'
+    | 'petal'
+    | 'star'
+    | 'impact'
+    | 'spark'
+    | 'crystal'
+    | 'mineral'
+    | 'metal'
+    | 'ember';
   lightProbability?: number;
   lightRange?: number;
   lightRadius?: number;
@@ -344,6 +359,7 @@ export interface StageLighting {
   reflectionProbe?: Partial<
     Record<'positiveX' | 'negativeX' | 'positiveY' | 'negativeY' | 'positiveZ' | 'negativeZ', Vec3>
   >;
+  caustics?: { center: Vec3; halfSize: Vec3; color: Vec3; wavelength: number };
   environmentMap?: string;
   environmentRotation?: number;
   fogNear?: number;
