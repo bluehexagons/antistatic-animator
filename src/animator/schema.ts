@@ -74,6 +74,7 @@ export const HitbubbleFlags = [
   { name: 'no_self_lag', bit: 1 << 10, desc: 'No self-hitlag' },
   { name: 'no_stale_add', bit: 1 << 11, desc: 'Read staleness, don’t add' },
   { name: 'no_turnaround', bit: 1 << 12, desc: 'Don’t turn targets' },
+  { name: 'contact', bit: 1 << 13, desc: 'Hurts on touch; attackers pass through' },
 ] as const;
 
 /** Default knockback colors (mirrors DefaultColors in bubbles.ts).

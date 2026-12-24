@@ -201,6 +201,8 @@ class AgentPlaySession {
   private readonly lines: Interface;
   private readonly queuedRecords: Record<string, unknown>[] = [];
   private readonly waiters: RecordWaiter[] = [];
+  // A response can still arrive after its request timed out. It must not answer the next one.
+  private readonly unanswered = new Set<unknown>();
   private diagnosticsText = '';
   private terminalError: Error | null = null;
   private requestActive = false;
@@ -215,6 +217,7 @@ class AgentPlaySession {
       if (this.closed) return;
       try {
         const record = JSON.parse(line) as Record<string, unknown>;
+        if (record.type === 'response' && this.unanswered.delete(record.id)) return;
         const waiter = this.waiters.shift();
         if (waiter) {
           clearTimeout(waiter.timer);
@@ -288,7 +291,8 @@ class AgentPlaySession {
         });
       });
       const response = (await this.readRecord(
-        `agent-play ${request.command}`
+        `agent-play ${request.command}`,
+        id
       )) as AgentPlayResponse;
       if (response.type !== 'response' || response.id !== id) {
         throw new Error(
@@ -319,7 +323,7 @@ class AgentPlaySession {
     }
   }
 
-  private readRecord(label: string): Promise<Record<string, unknown>> {
+  private readRecord(label: string, requestId?: string | number): Promise<Record<string, unknown>> {
     if (this.queuedRecords.length > 0) return Promise.resolve(this.queuedRecords.shift()!);
     if (this.terminalError) return Promise.reject(this.terminalError);
     return new Promise((resolveRecord, rejectRecord) => {
@@ -329,6 +333,7 @@ class AgentPlaySession {
         timer: setTimeout(() => {
           const index = this.waiters.indexOf(waiter);
           if (index !== -1) this.waiters.splice(index, 1);
+          if (requestId !== undefined) this.unanswered.add(requestId);
           rejectRecord(
             new Error(`${label} timed out after ${DEFAULT_TIMEOUT_MS}ms${this.diagnostics()}`)
           );

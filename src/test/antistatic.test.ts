@@ -153,6 +153,52 @@ describe('Antistatic launch helpers', () => {
     }
   });
 
+  it('answers the next request correctly after one times out', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'animator agent timeout '));
+    const manager = new AntistaticProcessManager();
+    try {
+      mkdirSync(join(root, 'scripts'));
+      // The first answer arrives only once the second request does.
+      writeFileSync(
+        join(root, 'scripts', 'agent-play.mjs'),
+        `
+        import { createInterface } from 'node:readline';
+        console.log(JSON.stringify({ type: 'ready', protocolVersion: 1, startMode: 'training' }));
+        let held = null;
+        createInterface({ input: process.stdin }).on('line', line => {
+          const { id } = JSON.parse(line);
+          const answer = JSON.stringify({ type: 'response', id, ok: true });
+          if (held === null) held = answer;
+          else console.log(held + '\\n' + answer);
+        });
+      `
+      );
+      await manager.startAgentPlay({
+        rootDir: root,
+        startMode: 'training',
+        compile: false,
+        render: false,
+        softwareGl: false,
+        resolution: '640x360',
+      });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const first = expect(
+        manager.requestAgentPlay({ command: 'observe', id: 'slow' })
+      ).rejects.toThrow('timed out');
+      await vi.waitFor(async () => expect(vi.getTimerCount()).toBeGreaterThan(0));
+      await vi.advanceTimersByTimeAsync(30_000);
+      await first;
+      vi.useRealTimers();
+      await expect(
+        manager.requestAgentPlay({ command: 'observe', id: 'next' })
+      ).resolves.toMatchObject({ id: 'next' });
+    } finally {
+      vi.useRealTimers();
+      await manager.dispose();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('maps debug startup options to isolated headless environment values', () => {
     expect(
       buildAgentPlayEnvironment(
