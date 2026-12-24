@@ -2,7 +2,7 @@
  * Sidebar — left panel: file list + animation list, with quick filters.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { StageSceneItem } from '../stage/document';
 import type { StageSelection, StageSelectionKind } from '../stage/types';
 
@@ -24,6 +24,8 @@ export interface SidebarProps {
 
   /** Counts displayed next to each animation row. */
   animationKeyframeCounts?: Record<string, number>;
+  /** Animations with unsaved changes. */
+  changedAnimations: ReadonlySet<string>;
 
   stageFiles: string[];
   selectedStageFile: string | null;
@@ -36,6 +38,28 @@ export interface SidebarProps {
   onDeleteStageItem: () => void;
 }
 
+/** A list row that scrolls into view when something else, such as the viewport, selects it. */
+const ListItem: React.FC<{
+  active: boolean;
+  onSelect: () => void;
+  children: React.ReactNode;
+}> = ({ active, onSelect, children }) => {
+  const row = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (active) row.current?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+  return (
+    <button
+      ref={row}
+      type="button"
+      className={`listItem ${active ? 'active' : ''}`}
+      onClick={onSelect}
+    >
+      {children}
+    </button>
+  );
+};
+
 export const Sidebar: React.FC<SidebarProps> = ({
   mode,
   onModeChange,
@@ -46,6 +70,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   selectedAnimation,
   onSelectAnimation,
   animationKeyframeCounts,
+  changedAnimations,
   stageFiles,
   selectedStageFile,
   onSelectStageFile,
@@ -73,6 +98,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
       animations.filter((a) => !animFilter || a.toLowerCase().includes(animFilter.toLowerCase())),
     [animations, animFilter]
   );
+  const filteredStageItems = useMemo(
+    () =>
+      stageItems.filter(
+        (item) => !animFilter || item.label.toLowerCase().includes(animFilter.toLowerCase())
+      ),
+    [stageItems, animFilter]
+  );
+
+  const changeMode = (next: typeof mode) => {
+    if (next === mode) return;
+    // A character's filter would hide the stages, and the other way around.
+    setFileFilter('');
+    setAnimFilter('');
+    onModeChange(next);
+  };
 
   return (
     <aside className="sidebar">
@@ -81,7 +121,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           className={mode === 'character' ? 'active' : ''}
           aria-pressed={mode === 'character'}
-          onClick={() => onModeChange('character')}
+          onClick={() => changeMode('character')}
         >
           Characters
         </button>
@@ -89,7 +129,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           className={mode === 'stage' ? 'active' : ''}
           aria-pressed={mode === 'stage'}
-          onClick={() => onModeChange('stage')}
+          onClick={() => changeMode('stage')}
         >
           Stages
         </button>
@@ -122,14 +162,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="list">
           {filteredFiles.length === 0 && <div className="listEmpty">No files loaded</div>}
           {filteredFiles.map((f) => (
-            <button
+            <ListItem
               key={f}
-              type="button"
-              className={`listItem ${f === activeFile ? 'active' : ''}`}
-              onClick={() => (mode === 'stage' ? onSelectStageFile(f) : onSelectFile(f))}
+              active={f === activeFile}
+              onSelect={() => (mode === 'stage' ? onSelectStageFile(f) : onSelectFile(f))}
             >
               {f.replace(/^stages\//, '').replace(/\.jsonc?$/, '')}
-            </button>
+            </ListItem>
           ))}
         </div>
       </div>
@@ -137,7 +176,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="sidebarHeading sidebarHeadingRow">
           <span>{mode === 'stage' ? 'Scene objects' : 'Animations'}</span>
           <span className="sidebarCount">
-            {mode === 'stage' ? stageItems.length : filteredAnims.length}/
+            {mode === 'stage' ? filteredStageItems.length : filteredAnims.length}/
             {mode === 'stage' ? stageItems.length : animations.length}
           </span>
         </div>
@@ -157,39 +196,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
           {mode === 'character' &&
             filteredAnims.map((a) => (
-              <button
+              <ListItem
                 key={a}
-                type="button"
-                className={`listItem ${a === selectedAnimation ? 'active' : ''}`}
-                onClick={() => onSelectAnimation(a)}
+                active={a === selectedAnimation}
+                onSelect={() => onSelectAnimation(a)}
               >
                 <span>{a}</span>
+                {changedAnimations.has(a) && (
+                  <span className="unsavedDot" role="img" aria-label="Unsaved changes" />
+                )}
                 {animationKeyframeCounts && (
                   <span className="badge">{animationKeyframeCounts[a] ?? 0}</span>
                 )}
-              </button>
+              </ListItem>
             ))}
           {mode === 'stage' &&
-            stageItems
-              .filter(
-                (item) => !animFilter || item.label.toLowerCase().includes(animFilter.toLowerCase())
-              )
-              .map((item) => {
-                const active =
+            filteredStageItems.map((item) => (
+              <ListItem
+                key={`${item.selection.kind}:${item.selection.id ?? ''}`}
+                active={
                   item.selection.kind === selectedStageItem.kind &&
-                  item.selection.id === selectedStageItem.id;
-                return (
-                  <button
-                    key={`${item.selection.kind}:${item.selection.id ?? ''}`}
-                    type="button"
-                    className={`listItem ${active ? 'active' : ''}`}
-                    onClick={() => onSelectStageItem(item.selection)}
-                  >
-                    <span>{item.label}</span>
-                    <span className="badge">{item.badge}</span>
-                  </button>
-                );
-              })}
+                  item.selection.id === selectedStageItem.id
+                }
+                onSelect={() => onSelectStageItem(item.selection)}
+              >
+                <span>{item.label}</span>
+                <span className="badge">{item.badge}</span>
+              </ListItem>
+            ))}
         </div>
         {mode === 'stage' && selectedStageFile && (
           <div className="stageObjectActions">

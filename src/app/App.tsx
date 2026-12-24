@@ -10,7 +10,6 @@ import { AnimatorProvider, useAnimator } from '../animator/context/AnimatorConte
 import { ErrorBoundary } from './ErrorBoundary';
 import { parseAnimationDocument, parseCharacterDocument } from '../animator/parsing';
 import { save as saveFile } from '../animator/operations/file-operations';
-import { clearBaselines } from '../animator/operations/diff';
 import { createTools } from '../animator/api/tools';
 import { library, StorageConflictError } from '../storage/library';
 import { ElectronStorage } from '../storage/electron';
@@ -18,6 +17,7 @@ import { pickElectronSource } from '../storage/switch-electron';
 import { FsAccessStorage } from '../storage/fs-access';
 import { UploadStorage } from '../storage/upload';
 import { detectCapabilities } from '../storage/types';
+import type { AnimationMap } from '../animator/types';
 import { getLocalStorageItem, setLocalStorageItem } from '../runtime/local-storage';
 import type {
   AgentPlayOptions,
@@ -39,6 +39,7 @@ import { SourcePicker } from './SourcePicker';
 import { DropZone } from './DropZone';
 import { GameTestPanel } from './GameTestPanel';
 import { useLibrary, useLatest } from './hooks';
+import { isPlainShortcut, isTextEntry } from './keyboard';
 import { findAnimationFile, isCharacterDataFile, isStageDataFile } from './file-names';
 import { EXAMPLE_PROJECTS, EXAMPLE_WORKSPACE_FILES, exampleById } from '../examples';
 import type { EditorMode } from './Sidebar';
@@ -51,7 +52,7 @@ import {
   stageSceneItems,
   validateStageDocument,
 } from '../stage/document';
-import type { StageSelectionKind } from '../stage/types';
+import type { StageDocument, StageSelectionKind } from '../stage/types';
 
 const VERSION = import.meta.env.VITE_APP_VERSION || '0.1.0';
 const ELECTRON_SOURCE_KEY = 'antistatic-dir';
@@ -61,12 +62,20 @@ const Shell: React.FC = () => {
   const {
     state,
     dispatch,
-    undo: undoState,
-    redo: redoState,
+    undo,
+    redo,
     clearHistory,
     canUndo,
     canRedo,
+    changedAnimations,
+    stageChanged,
+    savedAnimation,
+    checkpoint,
+    markSaved,
+    commitDirectEdits,
   } = useAnimator();
+  const charactersChanged = changedAnimations.size > 0;
+  const saveDirty = charactersChanged || stageChanged;
   useLibrary(); // subscribe
 
   // UI-only state
@@ -76,7 +85,6 @@ const Shell: React.FC = () => {
   const [showOnion, setShowOnion] = useState(false);
   const [showLabels, setShowLabels] = useState(false);
   const [showShield, setShowShield] = useState(false);
-  const [saveDirty, setSaveDirty] = useState(false);
   const [liveSync, setLiveSync] = useState(() => getLocalStorageItem(LIVE_SYNC_KEY) === '1');
   const [externalFiles, setExternalFiles] = useState<Set<string>>(() => new Set());
   const [showPicker, setShowPicker] = useState(!library.ready);
@@ -99,17 +107,14 @@ const Shell: React.FC = () => {
   const [agentResponse, setAgentResponse] = useState<AgentPlayResponse | null>(null);
   const [gameBusy, setGameBusy] = useState(false);
   const [gameError, setGameError] = useState<string | null>(null);
-  const editRevision = useRef(0);
 
   const gameAvailable = detectCapabilities().hasElectron;
   const gameRoot = library.kind === 'electron' && library.ready ? library.label : '';
 
   const clearOpenFile = useCallback(() => {
-    editRevision.current++;
     clearHistory();
     setSelectedFile(null);
     setSelectedHitbubble(-1);
-    setSaveDirty(false);
     setTick(0);
     setPlaying(false);
     setStageFrame(0);
@@ -129,20 +134,6 @@ const Shell: React.FC = () => {
       confirm('Discard unsaved edits? Any changes that have not been saved will be lost.'),
     [saveDirty]
   );
-
-  const undo = useCallback(() => {
-    if (!canUndo) return;
-    editRevision.current++;
-    undoState();
-    setSaveDirty(true);
-  }, [canUndo, undoState]);
-
-  const redo = useCallback(() => {
-    if (!canRedo) return;
-    editRevision.current++;
-    redoState();
-    setSaveDirty(true);
-  }, [canRedo, redoState]);
 
   useEffect(() => {
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -204,11 +195,12 @@ const Shell: React.FC = () => {
 
   const liveSyncAvailable = library.kind === 'electron' && library.canSave;
 
-  const activeSourceNames = useMemo(() => {
-    const names = mode === 'stage' ? [state.stageFile] : [selectedFile ?? '', state.animFile];
-    return [...new Set(names.filter(Boolean))];
-  }, [mode, selectedFile, state.animFile, state.stageFile]);
-  const externalChange = activeSourceNames.some((name) => externalFiles.has(name));
+  // Both editors can hold an open document, whichever one is showing.
+  const openSourceNames = useMemo(
+    () => [selectedFile ?? '', state.animFile, state.stageFile].filter(Boolean),
+    [selectedFile, state.animFile, state.stageFile]
+  );
+  const externalChange = openSourceNames.some((name) => externalFiles.has(name));
 
   // Animation map list for the current file.
   const animationKeyframeCounts = useMemo(() => {
@@ -221,7 +213,7 @@ const Shell: React.FC = () => {
   }, [state.parsed]);
 
   const openCharacterFile = useCallback(
-    (file: string, reset = true) => {
+    (file: string, { reset = true } = {}): AnimationMap | undefined => {
       if (reset) clearOpenFile();
       setMode('character');
       setSelectedFile(file);
@@ -242,6 +234,7 @@ const Shell: React.FC = () => {
         try {
           const parsed = parseAnimationDocument(animContent);
           dispatch({ type: 'SET_PARSED', payload: parsed });
+          return parsed;
         } catch (err) {
           console.error('failed to parse animations', err);
           alert(`Unable to load animations: ${(err as Error).message ?? String(err)}`);
@@ -263,7 +256,7 @@ const Shell: React.FC = () => {
   );
 
   const openStageFile = useCallback(
-    (file: string, reset = true) => {
+    (file: string, { reset = true, fit = true } = {}): StageDocument | undefined => {
       if (reset) clearOpenFile();
       setMode('stage');
       const content = library.get(file);
@@ -276,7 +269,8 @@ const Shell: React.FC = () => {
       dispatch({ type: 'SET_STAGE_FILE', payload: file });
       dispatch({ type: 'SET_STAGE', payload: parsed.document });
       dispatch({ type: 'SET_STAGE_SELECTION', payload: { kind: 'stage' } });
-      setStageFitRequest((value) => value + 1);
+      if (fit) setStageFitRequest((value) => value + 1);
+      return parsed.document;
     },
     [clearOpenFile, dispatch]
   );
@@ -314,8 +308,8 @@ const Shell: React.FC = () => {
         );
         const stageFile = exampleStage?.path.split('/').pop();
         const selectedStageFile = stageFile ? `stages/${stageFile}` : names.find(isStageDataFile);
-        if (characterFile) openCharacterFile(characterFile, false);
-        if (selectedStageFile) openStageFile(selectedStageFile, false);
+        if (characterFile) openCharacterFile(characterFile, { reset: false });
+        if (selectedStageFile) openStageFile(selectedStageFile, { reset: false });
         setMode(
           exampleCharacter
             ? 'character'
@@ -339,7 +333,7 @@ const Shell: React.FC = () => {
   );
 
   useEffect(() => {
-    const unwatch = activeSourceNames.map((name) =>
+    const unwatch = openSourceNames.map((name) =>
       library.watch(name, () => {
         setExternalFiles((files) => {
           const next = new Set(files);
@@ -349,7 +343,7 @@ const Shell: React.FC = () => {
       })
     );
     return () => unwatch.forEach((stop) => stop());
-  }, [activeSourceNames, library.backendVersion]);
+  }, [openSourceNames, library.backendVersion]);
 
   const animationList = useMemo(
     () => (state.parsed ? Object.getOwnPropertyNames(state.parsed).sort() : []),
@@ -371,7 +365,6 @@ const Shell: React.FC = () => {
   );
 
   const onAnimationChange = useCallback(() => {
-    editRevision.current++;
     if (state.animation) {
       // Re-render with a shallow clone so identity-keyed memos recompute
       // (the keyframes array reference is retained, so keyframe edits stay
@@ -381,14 +374,11 @@ const Shell: React.FC = () => {
       const clone = { ...state.animation };
       dispatch({ type: 'SET_ANIMATION', payload: { animation: clone, updateParsed: true } });
     }
-    setSaveDirty(true);
   }, [state.animation, dispatch]);
 
   const onStageChange = useCallback(() => {
-    editRevision.current++;
     if (state.stage)
       dispatch({ type: 'SET_STAGE', payload: structuredClone(state.stage), history: true });
-    setSaveDirty(true);
   }, [state.stage, dispatch]);
 
   const stageItems = useMemo(
@@ -418,16 +408,17 @@ const Shell: React.FC = () => {
     (kind: Exclude<StageSelectionKind, 'stage'>) => {
       if (!state.stage) return;
       const selection = addStageSceneItem(state.stage, kind);
-      dispatch({ type: 'SET_STAGE_SELECTION', payload: selection });
+      // Report the edit first: undo restores the selection held before it.
       onStageChange();
+      dispatch({ type: 'SET_STAGE_SELECTION', payload: selection });
     },
     [state.stage, dispatch, onStageChange]
   );
 
   const handleDeleteStageItem = useCallback(() => {
     if (!state.stage || !removeStageSceneItem(state.stage, state.stageSelection)) return;
-    dispatch({ type: 'SET_STAGE_SELECTION', payload: { kind: 'stage' } });
     onStageChange();
+    dispatch({ type: 'SET_STAGE_SELECTION', payload: { kind: 'stage' } });
   }, [state.stage, state.stageSelection, dispatch, onStageChange]);
 
   const handleCreateStage = useCallback(async () => {
@@ -452,7 +443,6 @@ const Shell: React.FC = () => {
       dispatch({ type: 'SET_STAGE', payload: document });
       dispatch({ type: 'SET_STAGE_SELECTION', payload: { kind: 'stage' } });
       setStageFitRequest((value) => value + 1);
-      setSaveDirty(false);
     } catch (err) {
       console.error('stage creation failed', err);
       alert(`Unable to create stage: ${(err as Error).message ?? err}`);
@@ -490,11 +480,13 @@ const Shell: React.FC = () => {
       alert('The source changed externally. Reload it before saving.');
       return;
     }
-    const revision = editRevision.current;
+    const documents = checkpoint();
+    // Save every document with changes, or the one showing when none has any.
+    const saveStage = stageChanged || (!charactersChanged && mode === 'stage');
+    const saveCharacter = charactersChanged || (!stageChanged && mode === 'character');
     try {
-      if (mode === 'stage') {
-        if (!state.stageFile || !state.stage) return;
-        const issues = validateStageDocument(state.stage);
+      if (saveStage && state.stageFile && documents.stage) {
+        const issues = validateStageDocument(documents.stage);
         if (issues.length > 0) {
           throw new Error(
             `Stage has ${issues.length} schema or reference issue${issues.length === 1 ? '' : 's'}`
@@ -502,50 +494,51 @@ const Shell: React.FC = () => {
         }
         await library.save(
           state.stageFile,
-          renderStageFile(library.get(state.stageFile), state.stage)
+          renderStageFile(library.get(state.stageFile), documents.stage)
         );
-      } else {
-        if (!state.animFile || !state.parsed) return;
-        await saveFile(state.animFile, state.parsed);
-        clearBaselines();
+        markSaved({ stage: documents.stage });
       }
-      if (editRevision.current === revision) {
-        setSaveDirty(false);
-        setExternalFiles((files) => {
-          const next = new Set(files);
-          for (const name of activeSourceNames) next.delete(name);
-          return next;
-        });
+      if (saveCharacter && state.animFile && documents.parsed) {
+        await saveFile(state.animFile, documents.parsed);
+        markSaved({ parsed: documents.parsed });
       }
     } catch (err) {
       if (err instanceof StorageConflictError) {
-        setExternalFiles((files) => {
-          const next = new Set(files);
-          next.add(err.filename);
-          return next;
-        });
+        setExternalFiles((files) => new Set(files).add(err.filename));
       }
       console.error('save failed', err);
       alert(`Save failed: ${(err as Error).message ?? err}`);
     }
   }, [
-    activeSourceNames,
+    charactersChanged,
+    checkpoint,
     externalChange,
+    markSaved,
     mode,
+    stageChanged,
     state.animFile,
-    state.parsed,
     state.stageFile,
-    state.stage,
   ]);
 
   useEffect(() => {
     if (!liveSync || !liveSyncAvailable || !saveDirty || externalChange) return;
     // Keep incomplete stage edits in the editor; Issues explains them without
     // interrupting every keystroke with an autosave error dialog.
-    if (mode === 'stage' && (!state.stage || validateStageDocument(state.stage).length > 0)) return;
+    if (stageChanged && stageIssues.length > 0) return;
     const timer = setTimeout(() => void handleSave(), 250);
     return () => clearTimeout(timer);
-  }, [externalChange, handleSave, liveSync, liveSyncAvailable, mode, saveDirty, state.stage]);
+  }, [
+    externalChange,
+    handleSave,
+    liveSync,
+    liveSyncAvailable,
+    saveDirty,
+    stageChanged,
+    stageIssues,
+    // Each further edit restarts the delay.
+    state.parsed,
+    state.stage,
+  ]);
 
   const handleToggleLiveSync = useCallback(() => {
     setLiveSync((enabled) => {
@@ -561,27 +554,43 @@ const Shell: React.FC = () => {
       // Refresh before selecting: the cache intentionally remains old while
       // the conflict banner is visible so a manual save cannot overwrite it.
       await library.refresh();
-      setExternalFiles((files) => {
-        const next = new Set(files);
-        for (const name of activeSourceNames) next.delete(name);
-        return next;
-      });
-      if (mode === 'stage' && state.stageFile) {
-        openStageFile(state.stageFile);
-      } else if (mode === 'character' && selectedFile) {
-        openCharacterFile(selectedFile);
+      setExternalFiles(new Set());
+      clearOpenFile();
+      // Reopen where the user was, as far as the new content still has it.
+      if (state.stageFile) {
+        const stage = openStageFile(state.stageFile, { reset: false, fit: false });
+        const { kind, id } = state.stageSelection;
+        const items = stage ? stageSceneItems(stage) : [];
+        const selection = items.find(
+          (item) => item.selection.kind === kind && item.selection.id === id
+        )?.selection;
+        if (selection) dispatch({ type: 'SET_STAGE_SELECTION', payload: selection });
       }
+      if (selectedFile) {
+        const name = state.animationName;
+        const animation = openCharacterFile(selectedFile, { reset: false })?.[name];
+        if (animation) {
+          dispatch({ type: 'SET_ANIMATION', payload: { animation, name } });
+          const keyframe = Math.min(state.keyframe, animation.keyframes.length - 1);
+          dispatch({ type: 'SET_KEYFRAME', payload: Math.max(0, keyframe) });
+        }
+      }
+      setMode(mode);
     } catch (err) {
       alert(`Reload failed: ${(err as Error).message ?? err}`);
     }
   }, [
-    activeSourceNames,
+    clearOpenFile,
+    dispatch,
     mode,
     openCharacterFile,
     openStageFile,
     saveDirty,
     selectedFile,
+    state.animationName,
+    state.keyframe,
     state.stageFile,
+    state.stageSelection,
   ]);
 
   const openSource = useCallback(async () => {
@@ -825,13 +834,23 @@ const Shell: React.FC = () => {
   }, [state]);
 
   // Wire the documented window.Tools console API (batch keyframe/bubble ops).
+  const stateRef = useLatest(state);
   useEffect(() => {
     window.Tools = createTools(
-      () => state.parsed,
-      () => state.animation,
-      () => state.animFile
+      () => stateRef.current.parsed,
+      () => stateRef.current.animation,
+      () => stateRef.current.animFile,
+      {
+        onEdited: commitDirectEdits,
+        saveAnimations: async (animFile, parsed) => {
+          commitDirectEdits();
+          const documents = checkpoint();
+          await saveFile(animFile, documents.parsed ?? parsed);
+          markSaved({ parsed: documents.parsed });
+        },
+      }
     );
-  }, [state.parsed, state.animation, state.animFile]);
+  }, [checkpoint, commitDirectEdits, markSaved]);
 
   // Stale refs keep the keyboard listener stable — the effect mounts once and
   // reads the latest callbacks/state via refs instead of forcing a re-attach
@@ -840,7 +859,6 @@ const Shell: React.FC = () => {
   const redoRef = useLatest(redo);
   const handleSaveRef = useLatest(handleSave);
   const onKeyframeSelectRef = useLatest(onKeyframeSelect);
-  const stateRef = useLatest(state);
   const setTickRef = useLatest(setTick);
 
   useEffect(() => {
@@ -855,9 +873,8 @@ const Shell: React.FC = () => {
         void handleSaveRef.current();
         return;
       }
-      // Undo/redo and keyframe navigation skip when the user is typing in a
-      // text field — they'd expect browser-native undo, not an animation step.
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      // Typing in a text field uses the browser's own undo, not a document step.
+      if (isTextEntry(e.target)) return;
       // Undo/redo
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -871,7 +888,7 @@ const Shell: React.FC = () => {
       // Keyframe stepping on , / . (video-style) — arrows are reserved for
       // nudging the selected hurtbubble(s).
       const kfs = mode === 'character' ? s.animation?.keyframes : undefined;
-      if (kfs && (e.key === ',' || e.key === '.') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (kfs && (e.key === ',' || e.key === '.') && isPlainShortcut(e) && !e.altKey) {
         const next = s.keyframe + (e.key === '.' ? 1 : -1);
         if (next >= 0 && next < kfs.length) {
           e.preventDefault();
@@ -939,6 +956,7 @@ const Shell: React.FC = () => {
         selectedAnimation={state.animationName || null}
         onSelectAnimation={handleSelectAnimation}
         animationKeyframeCounts={animationKeyframeCounts}
+        changedAnimations={changedAnimations}
         stageFiles={stageFiles}
         selectedStageFile={state.stageFile || null}
         onSelectStageFile={handleSelectStageFile}
@@ -1103,6 +1121,7 @@ const Shell: React.FC = () => {
           <Timeline
             character={state.character}
             animation={state.animation}
+            savedAnimation={savedAnimation}
             keyframe={state.keyframe}
             onKeyframeSelect={onKeyframeSelect}
             onAnimationChange={onAnimationChange}

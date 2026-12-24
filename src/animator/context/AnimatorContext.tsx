@@ -2,18 +2,17 @@
  * Animator Context and Reducer
  *
  * Provides global state management for the animator editor.
- * Replaces the previous global mutable singletons with React reducers.
  *
- * Supports undo/redo: the provider wraps dispatch to snapshot state before
- * data-modifying actions, and exposes undo/redo callbacks.
+ * Supports undo/redo: the provider records document edits in an EditHistory
+ * before applying them, and exposes undo/redo callbacks.
  */
 
-import React, { createContext, useReducer, useRef, useCallback, useState, ReactNode } from 'react';
+import React, { createContext, useCallback, useMemo, useRef, useState, ReactNode } from 'react';
 import type { EntityData, Animation, AnimationMap } from '../types';
-import type { StageDocument, StageSelection } from '../../stage/types';
-import { getLocalStorageItem } from '../../runtime/local-storage';
+import type { StageDocument } from '../../stage/types';
+import { EditHistory, type Documents, type EditState } from '../history';
 
-const MAX_HISTORY = 50;
+/** Edits closer together than this, such as a drag, undo as one step. */
 const BATCH_MS = 300;
 
 export interface CameraState {
@@ -22,31 +21,20 @@ export interface CameraState {
   scale: number;
 }
 
-export interface AppState {
-  appDir: string;
+export interface AppState extends EditState {
   character: EntityData | null;
-  parsed: AnimationMap | null;
   animFile: string;
-  animation: Animation | null;
-  /** Map key of the open animation (the JSON data itself carries no name). */
-  animationName: string;
-  stage: StageDocument | null;
   stageFile: string;
-  stageSelection: StageSelection;
-  keyframe: number;
-  selectedBubble: number;
   camera: CameraState;
-  initialized: boolean;
 }
 
 export type AppAction =
-  | { type: 'SET_APP_DIR'; payload: string }
   | { type: 'SET_CHARACTER'; payload: EntityData | null }
-  | { type: 'SET_PARSED'; payload: AnimationMap | null }
+  | { type: 'SET_PARSED'; payload: AnimationMap | null; history?: boolean }
   | { type: 'SET_ANIM_FILE'; payload: string }
   | { type: 'SET_STAGE'; payload: StageDocument | null; history?: boolean }
   | { type: 'SET_STAGE_FILE'; payload: string }
-  | { type: 'SET_STAGE_SELECTION'; payload: StageSelection }
+  | { type: 'SET_STAGE_SELECTION'; payload: EditState['stageSelection'] }
   // `name` present (or `animation === null`) marks a fresh selection: reset
   // the keyframe/selection. Omitting `name` is an in-place re-render after an
   // edit and preserves them.
@@ -62,27 +50,14 @@ export type AppAction =
     }
   | { type: 'SET_KEYFRAME'; payload: number }
   | { type: 'SET_SELECTED_BUBBLE'; payload: number }
-  | { type: 'SET_CAMERA'; payload: Partial<CameraState> }
-  | { type: 'SET_INITIALIZED'; payload: boolean }
-  | { type: 'REPLACE_STATE'; payload: AppState }
-  | { type: 'RESET' };
+  | { type: 'SET_CAMERA'; payload: Partial<CameraState> };
 
 /** Only actual document edits belong in undo history; loading and navigation do not. */
 export const isUndoTracked = (action: AppAction): boolean =>
   (action.type === 'SET_ANIMATION' && action.payload.updateParsed === true) ||
-  (action.type === 'SET_STAGE' && action.history === true);
-
-const getInitialAppDir = (): string => {
-  const stored = getLocalStorageItem('antistatic-dir');
-  if (stored) return stored;
-  if (typeof window !== 'undefined' && window.nodeAPI?.process?.cwd) {
-    return window.nodeAPI.process.cwd();
-  }
-  return '';
-};
+  ((action.type === 'SET_STAGE' || action.type === 'SET_PARSED') && action.history === true);
 
 const initialState: AppState = {
-  appDir: getInitialAppDir(),
   character: null,
   parsed: null,
   animFile: '',
@@ -98,26 +73,24 @@ const initialState: AppState = {
     y: 0.1,
     scale: 2,
   },
-  initialized: false,
 };
 
 export { initialState };
 
 export function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
-    case 'SET_APP_DIR':
-      return { ...state, appDir: action.payload };
-
     case 'SET_CHARACTER':
       return { ...state, character: action.payload };
 
     case 'SET_PARSED':
-      return { ...state, parsed: action.payload };
+      // An edit keeps the open animation pointing at its entry in the new map.
+      return {
+        ...state,
+        parsed: action.payload,
+        ...(action.history ? { animation: action.payload?.[state.animationName] ?? null } : {}),
+      };
 
     case 'SET_ANIM_FILE':
-      // Not in UNDO_TRACKED — implicitly restored via REPLACE_STATE since
-      // the snapshot captures the full state. If you add a tracked action
-      // that does NOT use REPLACE_STATE, verify animFile is handled.
       return { ...state, animFile: action.payload };
 
     case 'SET_STAGE':
@@ -159,17 +132,6 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         camera: { ...state.camera, ...action.payload },
       };
 
-    case 'SET_INITIALIZED':
-      return { ...state, initialized: action.payload };
-
-    case 'REPLACE_STATE':
-      // Trusted — payload comes only from internal undo/redo machinery
-      // which snapshots the state via deepCloneState.
-      return action.payload;
-
-    case 'RESET':
-      return initialState;
-
     default:
       return state;
   }
@@ -177,12 +139,22 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
 export interface AnimatorContextType {
   state: AppState;
-  dispatch: React.Dispatch<AppAction>;
+  dispatch: (action: AppAction) => void;
   undo: () => void;
   redo: () => void;
   clearHistory: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  /** Names of animations with unsaved changes. */
+  changedAnimations: ReadonlySet<string>;
+  stageChanged: boolean;
+  /** The open animation as it was last loaded or saved. */
+  savedAnimation: Animation | undefined;
+  /** Copies of the current documents, which edits made during a save cannot reach. */
+  checkpoint: () => Documents;
+  markSaved: (documents: Partial<Documents>) => void;
+  /** Record edits made directly to the live animations, such as from `window.Tools`. */
+  commitDirectEdits: () => void;
 }
 
 export const AnimatorContext = createContext<AnimatorContextType | undefined>(undefined);
@@ -191,137 +163,110 @@ interface AnimatorProviderProps {
   children: ReactNode;
 }
 
-// Deep-clone the pieces of state that can be mutated in-place between
-// renders, so the snapshot is independent of future mutations.
-const deepCloneState = (s: AppState, animName: string): AppState => {
-  const cloned: AppState = {
-    ...s,
-    parsed: s.parsed ? { ...s.parsed } : null,
-    animation: s.animation ? structuredClone(s.animation) : null,
-    character: s.character ? structuredClone(s.character) : null,
-    stage: s.stage ? structuredClone(s.stage) : null,
-  };
-  // Alias the parsed entry so both state and the map point to the same
-  // deep-cloned animation — the snapshot is never mutated so sharing is safe.
-  if (cloned.parsed && animName && cloned.animation) {
-    cloned.parsed[animName] = cloned.animation;
-  }
-  return cloned;
-};
-
-// Flush a pending batch snapshot into history.
-const flushPending = (
-  pendingRef: React.MutableRefObject<AppState | null>,
-  batchRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>,
-  historyRef: React.MutableRefObject<AppState[]>
-) => {
-  if (batchRef.current) {
-    clearTimeout(batchRef.current);
-    batchRef.current = null;
-  }
-  if (pendingRef.current) {
-    historyRef.current.push(pendingRef.current);
-    if (historyRef.current.length > MAX_HISTORY) {
-      historyRef.current.shift();
-    }
-    pendingRef.current = null;
-  }
-};
-
 export const AnimatorProvider: React.FC<AnimatorProviderProps> = ({ children }) => {
-  const [state, baseDispatch] = useReducer(appReducer, initialState);
-  const historyRef = useRef<AppState[]>([]);
-  const futureRef = useRef<AppState[]>([]);
-  const pendingRef = useRef<AppState | null>(null);
-  const batchRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [version, setVersion] = useState(0);
+  const [state, setState] = useState(initialState);
+  // Several actions can run before React renders again. History needs the
+  // state each one applies to, so keep the latest outside of rendering.
+  const latest = useRef(state);
+  const [history] = useState(() => new EditHistory());
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // History lives outside of state; count the changes that no action reports.
+  const [revision, setRevision] = useState(0);
 
-  // Lazy snapshot: only deep-clone state when a tracked action has been
-  // consumed (snapshotStale), rather than on every render. Edits mutate the
-  // live state arrays in place *before* dispatching, so reading `state` at
-  // dispatch time would capture the already-edited values. Because in-place
-  // mutations only happen inside event handlers (between renders), this
-  // render-time clone always reflects the pre-edit state and is safe for undo.
-  const snapshotStale = useRef(true);
-  const snapshotRef = useRef<AppState>(initialState);
-  if (snapshotStale.current) {
-    snapshotRef.current = deepCloneState(state, state.animationName);
-    snapshotStale.current = false;
-  }
-
-  // Snapshot the prior state before tracked actions so we can undo to it.
-  // Rapid successive actions (e.g. keyframe scrubbing) are batched into a
-  // single undo step via a debounce timer.
-  const dispatch = useCallback((action: AppAction) => {
-    if (isUndoTracked(action)) {
-      futureRef.current = [];
-      // First action in a batch: snapshot the pre-edit state so undo reverts
-      // the in-place mutation that triggered this dispatch.
-      if (!pendingRef.current) {
-        pendingRef.current = snapshotRef.current;
-        snapshotStale.current = true;
-      }
-      // Reset the debounce timer so the batch extends.
-      if (batchRef.current) clearTimeout(batchRef.current);
-      batchRef.current = setTimeout(() => {
-        batchRef.current = null;
-        if (pendingRef.current) {
-          historyRef.current.push(pendingRef.current);
-          if (historyRef.current.length > MAX_HISTORY) historyRef.current.shift();
-          pendingRef.current = null;
-        }
-        setVersion((v) => v + 1);
-      }, BATCH_MS);
-    }
-    baseDispatch(action);
+  const apply = useCallback((next: AppState) => {
+    latest.current = next;
+    setState(next);
   }, []);
+
+  const endStep = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    history.endStep(latest.current);
+  }, [history]);
+
+  const dispatch = useCallback(
+    (action: AppAction) => {
+      if (isUndoTracked(action)) {
+        history.beginStep(latest.current);
+        apply(appReducer(latest.current, action));
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(endStep, BATCH_MS);
+        return;
+      }
+      const opens = action.type === 'SET_PARSED' || action.type === 'SET_STAGE';
+      // Edits to another animation or document are always a separate step.
+      if (opens || action.type === 'SET_ANIMATION') endStep();
+      apply(appReducer(latest.current, action));
+      if (opens) {
+        const { parsed, stage } = history.snapshot(latest.current);
+        history.markSaved(action.type === 'SET_PARSED' ? { parsed } : { stage });
+      }
+    },
+    [apply, endStep, history]
+  );
 
   const undo = useCallback(() => {
-    flushPending(pendingRef, batchRef, historyRef);
-    const prev = historyRef.current.pop();
-    if (prev) {
-      futureRef.current.push(deepCloneState(state, state.animationName));
-      baseDispatch({ type: 'REPLACE_STATE', payload: prev });
-      snapshotStale.current = true;
-    }
-    setVersion((v) => v + 1);
-  }, [state]);
+    endStep();
+    const previous = history.undo(latest.current);
+    if (previous) apply({ ...latest.current, ...previous });
+  }, [apply, endStep, history]);
 
   const redo = useCallback(() => {
-    flushPending(pendingRef, batchRef, historyRef);
-    const next = futureRef.current.pop();
-    if (next) {
-      historyRef.current.push(deepCloneState(state, state.animationName));
-      baseDispatch({ type: 'REPLACE_STATE', payload: next });
-      snapshotStale.current = true;
-    }
-    setVersion((v) => v + 1);
-  }, [state]);
+    endStep();
+    const next = history.redo(latest.current);
+    if (next) apply({ ...latest.current, ...next });
+  }, [apply, endStep, history]);
 
   const clearHistory = useCallback(() => {
-    if (batchRef.current) {
-      clearTimeout(batchRef.current);
-      batchRef.current = null;
-    }
-    pendingRef.current = null;
-    historyRef.current = [];
-    futureRef.current = [];
-    // The next render after loading a document becomes the new undo baseline.
-    snapshotStale.current = true;
-    setVersion((v) => v + 1);
-  }, []);
+    endStep();
+    history.clear();
+    setRevision((value) => value + 1);
+  }, [endStep, history]);
 
-  // Derive canUndo/canRedo from refs + pending state. We bump `version` via
-  // setVersion whenever history/future stacks change (incl. inside setTimeout)
-  // to force a re-render so consumers see current values.
-  // DO NOT remove: this is the only re-render trigger for ref-derived booleans.
-  void version;
-  const canUndo = historyRef.current.length > 0 || !!pendingRef.current;
-  const canRedo = futureRef.current.length > 0;
+  const checkpoint = useCallback((): Documents => {
+    endStep();
+    const { parsed, stage } = history.snapshot(latest.current);
+    return { parsed, stage };
+  }, [endStep, history]);
+
+  const markSaved = useCallback(
+    (documents: Partial<Documents>) => {
+      history.markSaved(documents);
+      setRevision((value) => value + 1);
+    },
+    [history]
+  );
+
+  const commitDirectEdits = useCallback(() => {
+    const names = history.unreportedEdits(latest.current);
+    if (names.length === 0) return;
+    const parsed = { ...latest.current.parsed };
+    for (const name of names) parsed[name] = { ...parsed[name] };
+    dispatch({ type: 'SET_PARSED', payload: parsed, history: true });
+  }, [dispatch, history]);
+
+  const changedAnimations = useMemo(
+    () => new Set(history.changedAnimations(state.parsed)),
+    [history, state.parsed, revision]
+  );
 
   return (
     <AnimatorContext.Provider
-      value={{ state, dispatch, undo, redo, clearHistory, canUndo, canRedo }}
+      value={{
+        state,
+        dispatch,
+        undo,
+        redo,
+        clearHistory,
+        canUndo: history.canUndo,
+        canRedo: history.canRedo,
+        changedAnimations,
+        stageChanged: history.stageChanged(state.stage),
+        savedAnimation: history.savedAnimation(state.animationName),
+        checkpoint,
+        markSaved,
+        commitDirectEdits,
+      }}
     >
       {children}
     </AnimatorContext.Provider>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { NumberInput } from './NumberInput';
 import { PropertiesEditor, type Obj } from './PropertiesEditor';
 import type {
   StageCollision,
@@ -53,17 +54,11 @@ const VectorEditor: React.FC<{
     <label>{label}</label>
     <div>
       {value.map((component, index) => (
-        <input
+        <NumberInput
           key={index}
-          type="number"
-          step="any"
           value={component}
           aria-label={`${label} ${'xyzw'[index]}`}
-          onChange={(event) => {
-            const next = [...value];
-            next[index] = Number(event.target.value) || 0;
-            onChange(next);
-          }}
+          onChange={(changed) => onChange(value.map((old, i) => (i === index ? changed : old)))}
         />
       ))}
     </div>
@@ -124,12 +119,10 @@ const StagePointList: React.FC<{
           {(['x', 'y'] as const).map((axis) => (
             <label key={axis}>
               {axis}
-              <input
-                type="number"
-                step="any"
+              <NumberInput
                 value={item[axis]}
-                onChange={(event) => {
-                  item[axis] = Number(event.target.value) || 0;
+                onChange={(value) => {
+                  item[axis] = value;
                   onChange();
                 }}
               />
@@ -138,13 +131,11 @@ const StagePointList: React.FC<{
           {kind === 'anchor' ? (
             <label>
               weight
-              <input
-                type="number"
-                min="0"
-                step="any"
+              <NumberInput
+                min={0}
                 value={(item as CameraAnchor).weight}
-                onChange={(event) => {
-                  (item as CameraAnchor).weight = Math.max(0, Number(event.target.value) || 0);
+                onChange={(value) => {
+                  (item as CameraAnchor).weight = value;
                   onChange();
                 }}
               />
@@ -204,14 +195,15 @@ const BlastBoundsEditor: React.FC<{ stage: StageDocument; onChange: () => void }
         {fields.map(([label, key]) => (
           <label key={key}>
             {label}
-            <input
-              type="number"
-              step="any"
-              value={stage[key] ?? ''}
+            <NumberInput
+              value={stage[key]}
               placeholder="unset"
-              onChange={(event) => {
-                if (event.target.value === '') delete stage[key];
-                else stage[key] = Number(event.target.value) || 0;
+              onChange={(value) => {
+                stage[key] = value;
+                onChange();
+              }}
+              onClear={() => {
+                delete stage[key];
                 onChange();
               }}
             />
@@ -417,8 +409,11 @@ export const StageInspector: React.FC<StageInspectorProps> = ({
                 defaultValue={selection.id}
                 onBlur={(event) => {
                   const next = renameStageSceneItem(stage, selection, event.target.value);
-                  onSelectionChange(next);
+                  event.target.value = next.id ?? '';
+                  if (next.id === selection.id) return;
+                  // Report the edit first: undo restores the selection held before it.
                   changed();
+                  onSelectionChange(next);
                 }}
               />
             </div>

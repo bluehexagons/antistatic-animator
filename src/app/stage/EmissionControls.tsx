@@ -342,11 +342,11 @@ export const SourceLightControls: React.FC<{
               list={`${id}-slots`}
               defaultValue={source.materialSlot}
               onBlur={(event) => {
-                if (event.target.value.trim()) {
-                  source.materialSlot = event.target.value.trim();
-                  event.target.value = source.materialSlot;
-                  onChange();
-                } else event.target.value = source.materialSlot;
+                const slot = event.target.value.trim();
+                const changed = slot !== '' && slot !== source.materialSlot;
+                if (changed) source.materialSlot = slot;
+                event.target.value = source.materialSlot;
+                if (changed) onChange();
               }}
             />
           </div>

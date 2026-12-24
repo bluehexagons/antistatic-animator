@@ -9,6 +9,7 @@ import {
   modelTransformDefaults,
   setModelTransformObjectValue,
 } from '../animator/operations/model-transform-timeline';
+import { NumberInput } from './NumberInput';
 
 export interface ModelTransformEditorProps {
   character: EntityData;
@@ -59,16 +60,8 @@ export const ModelTransformEditor: React.FC<ModelTransformEditorProps> = ({
     onChange();
   };
 
-  const setField = (boneIndex: number, field: 'x' | 'y' | 'rotation', value: string) => {
-    const parsed = Number.parseFloat(value);
-    setModelTransformObjectValue(
-      animation,
-      character,
-      keyframe,
-      boneIndex,
-      field,
-      Number.isFinite(parsed) ? parsed : 0
-    );
+  const setField = (boneIndex: number, field: 'x' | 'y' | 'rotation', value: number) => {
+    setModelTransformObjectValue(animation, character, keyframe, boneIndex, field, value);
     onChange();
   };
 
@@ -113,13 +106,11 @@ export const ModelTransformEditor: React.FC<ModelTransformEditorProps> = ({
                 {bone.name || `bone ${i}`}
               </span>
               {(['x', 'y', 'rotation'] as const).map((field) => (
-                <input
+                <NumberInput
                   key={field}
-                  type="number"
                   aria-label={`${bone.name || `Bone ${i}`} ${field}`}
-                  step="0.1"
                   value={displayValue(frame, i, field)}
-                  onChange={(e) => setField(i, field, e.target.value)}
+                  onChange={(value) => setField(i, field, value)}
                 />
               ))}
               <span className="modelName" title={model ?? 'No attached prefab model'}>

@@ -16,7 +16,8 @@ npm start
 2. Use the Characters tab to choose a character and animation, or use Stages
    to open/create a stage scene
 3. Edit hurtbubbles by dragging on the stage or nudging with WASD / arrows
-   (marquee-drag to multi-select); step keyframes with `,` / `.`; save with
+   (marquee-drag to multi-select). Both move in whole units, or tenths with Alt;
+   Shift nudges by five. Step keyframes with `,` / `.`; save with
    Ctrl/Cmd+S, or enable **Live sync** for a local Antistatic checkout
 4. In stage mode, add collision, models, lights, fog, particles, and animations
    from the scene list. Drag positioned objects in the viewport and edit exact
@@ -118,6 +119,8 @@ send the same directive as an HTTP response header.
   including array/object values, with schema-aware dropdowns and lint
 - JSONC-preserving animation and stage saves (keeps untouched comments and
   formatting; character metadata is read-only)
+- Undo for every edit, including console scripts, and unsaved markers on each
+  animation and keyframe
 - Electron live sync with external-change detection and reload protection
 - Console API (`window.Tools`) for batch operations
 

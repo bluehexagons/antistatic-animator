@@ -35,6 +35,8 @@ import {
   zTint,
 } from './stage/stage-utils';
 import { KnockbackGizmo } from './stage/KnockbackGizmo';
+import { useWheelZoom } from './camera';
+import { FINE_STEP, nudgeFor, snapTo, tidy } from './keyboard';
 
 export interface StageViewerProps {
   character: EntityData;
@@ -57,6 +59,8 @@ export interface StageViewerProps {
   showLabels: boolean;
   showShield: boolean;
 }
+
+const ZOOM_LIMITS = [0.25, 40] as const;
 
 interface Size {
   w: number;
@@ -164,36 +168,13 @@ export const StageViewer: React.FC<StageViewerProps> = ({
   // selections so it doesn't double up with BubbleEditor's single-bubble nudge.
   useEffect(() => {
     if (groupSel.size <= 1 || !hurtbubbles) return;
-    const handler = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      const step = e.shiftKey ? 5 : e.altKey ? 0.1 : 1;
-      let dx = 0;
-      let dy = 0;
-      switch (e.key.toLowerCase()) {
-        case 'arrowup':
-        case 'w':
-          dy = step;
-          break;
-        case 'arrowdown':
-        case 's':
-          dy = -step;
-          break;
-        case 'arrowleft':
-        case 'a':
-          dx = -step;
-          break;
-        case 'arrowright':
-        case 'd':
-          dx = step;
-          break;
-        default:
-          return;
-      }
-      e.preventDefault();
+    const handler = (event: KeyboardEvent) => {
+      const nudge = nudgeFor(event);
+      if (!nudge) return;
+      event.preventDefault();
       for (const idx of groupSel) {
-        hurtbubbles[idx * 4] = (hurtbubbles[idx * 4] ?? 0) + dx;
-        hurtbubbles[idx * 4 + 1] = (hurtbubbles[idx * 4 + 1] ?? 0) + dy;
+        hurtbubbles[idx * 4] = tidy((hurtbubbles[idx * 4] ?? 0) + nudge.dx);
+        hurtbubbles[idx * 4 + 1] = tidy((hurtbubbles[idx * 4 + 1] ?? 0) + nudge.dy);
       }
       onBubbleChange();
     };
@@ -340,15 +321,29 @@ export const StageViewer: React.FC<StageViewerProps> = ({
       const dx = (e.clientX - drag.startClientX) / camera.scale;
       const dy = -(e.clientY - drag.startClientY) / camera.scale;
       const base = drag.startBubble.index * 4;
-      hurtbubbles[base] = drag.startBubble.x + dx;
-      hurtbubbles[base + 1] = drag.startBubble.y + dy;
+      const step = e.altKey ? FINE_STEP : 1;
+      // A click without movement leaves the position alone, even off the grid.
+      const x = snapTo(dx, step) === 0 ? drag.startBubble.x : snapTo(drag.startBubble.x + dx, step);
+      const y = snapTo(dy, step) === 0 ? drag.startBubble.y : snapTo(drag.startBubble.y + dy, step);
+      if (hurtbubbles[base] === x && hurtbubbles[base + 1] === y) return;
+      hurtbubbles[base] = x;
+      hurtbubbles[base + 1] = y;
       onBubbleChange();
     } else if (drag.mode === 'group-move' && drag.groupStart && hurtbubbles) {
       const dx = (e.clientX - drag.startClientX) / camera.scale;
       const dy = -(e.clientY - drag.startClientY) / camera.scale;
+      // Snap the distance rather than each position, so the group keeps its shape.
+      const step = e.altKey ? FINE_STEP : 1;
+      const moved = { x: snapTo(dx, step), y: snapTo(dy, step) };
+      const [first] = drag.groupStart;
+      if (
+        hurtbubbles[first.index * 4] === tidy(first.x + moved.x) &&
+        hurtbubbles[first.index * 4 + 1] === tidy(first.y + moved.y)
+      )
+        return;
       for (const g of drag.groupStart) {
-        hurtbubbles[g.index * 4] = g.x + dx;
-        hurtbubbles[g.index * 4 + 1] = g.y + dy;
+        hurtbubbles[g.index * 4] = tidy(g.x + moved.x);
+        hurtbubbles[g.index * 4 + 1] = tidy(g.y + moved.y);
       }
       onBubbleChange();
     } else if (drag.mode === 'marquee' && svgRef.current) {
@@ -411,22 +406,7 @@ export const StageViewer: React.FC<StageViewerProps> = ({
     }
   };
 
-  const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
-    if (!svgRef.current) return;
-    e.preventDefault();
-    const rect = svgRef.current.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
-    const before = fromSvg(px, py);
-    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-    const newScale = Math.max(0.25, Math.min(40, camera.scale * factor));
-
-    const newOx = px - before.x * newScale;
-    const newOy = py + before.y * newScale;
-    const newCx = (newOx / w - 0.5) * 2;
-    const newCy = (newOy / h - 0.5) * 2;
-    onCameraChange({ x: newCx, y: newCy, scale: newScale });
-  };
+  useWheelZoom(svgRef, camera, onCameraChange, ZOOM_LIMITS);
 
   const onContextMenu = (e: React.MouseEvent) => e.preventDefault();
 
@@ -920,7 +900,6 @@ export const StageViewer: React.FC<StageViewerProps> = ({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onPointerLeave={() => setHoveredBubble(-1)}
-        onWheel={handleWheel}
         onContextMenu={onContextMenu}
       >
         {gridLines}

@@ -34,8 +34,9 @@ downloads the edited file. Upload that download again for the reopen check.
 - For a collision with a linked `model`, preview its animation and confirm the
   visual model follows the segment center instead of remaining stationary.
 - Drag collision segments and endpoints. Resize models, fog, particle volumes,
-  point-light range, and blast bounds. Pan with middle/right drag and zoom with
-  the wheel.
+  point-light range, and blast bounds. Values should land on whole units, or
+  tenths with Alt. Pan with middle/right drag and zoom with the wheel; the point
+  under the cursor should stay put.
 - Select a model and use **Emission** to edit linear RGB and strength on its
   whole material, then select an original source slot and edit only that
   override. `PrimitiveDefault` is the primitive slot; imported mesh names must

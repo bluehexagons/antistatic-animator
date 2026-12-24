@@ -6,6 +6,8 @@ import {
   stageMaterialSlots,
   stageSourceTransform,
 } from '../stage/emission';
+import { useWheelZoom } from './camera';
+import { FINE_STEP, snapTo, tidy } from './keyboard';
 import { evaluateStageAnimation } from '../stage/animation';
 import {
   cameraForStageBounds,
@@ -28,6 +30,8 @@ export interface StageSceneViewerProps {
   onBeginEdit?: () => void;
   fitRequest?: number;
 }
+
+const ZOOM_LIMITS = [0.1, 8] as const;
 
 const selected = (selection: StageSelection, kind: StageSelection['kind'], id: string) =>
   selection.kind === kind && selection.id === id;
@@ -76,6 +80,8 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
     handle?: DragHandle;
     values?: number[];
     sourceModel?: string;
+    /** Distance already applied, so that a click without movement edits nothing. */
+    moved?: Vec2;
   }>({ mode: 'none', startX: 0, startY: 0, camera });
 
   useEffect(() => {
@@ -160,14 +166,18 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
     handle: DragHandle,
     values: number[]
   ) => {
-    const move3 = (position: Vec3): Vec3 => [position[0] + dx, position[1] + dy, position[2]];
+    const move3 = (position: Vec3): Vec3 => [
+      tidy(position[0] + dx),
+      tidy(position[1] + dy),
+      position[2],
+    ];
     switch (target.kind) {
       case 'stage': {
         const [index, x, y] = values;
-        if (handle === 'blast-left') stage.blastLeft = index + dx;
-        else if (handle === 'blast-top') stage.blastTop = index + dy;
-        else if (handle === 'blast-right') stage.blastRight = index + dx;
-        else if (handle === 'blast-bottom') stage.blastBottom = index + dy;
+        if (handle === 'blast-left') stage.blastLeft = tidy(index + dx);
+        else if (handle === 'blast-top') stage.blastTop = tidy(index + dy);
+        else if (handle === 'blast-right') stage.blastRight = tidy(index + dx);
+        else if (handle === 'blast-bottom') stage.blastBottom = tidy(index + dy);
         const items =
           handle === 'anchor-position'
             ? stage.anchors
@@ -178,8 +188,8 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
                 : undefined;
         const item = items?.[index];
         if (item) {
-          item.x = x + dx;
-          item.y = y + dy;
+          item.x = tidy(x + dx);
+          item.y = tidy(y + dy);
         }
         break;
       }
@@ -187,10 +197,13 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
         const item = stage.scene.collision?.find((value) => value.id === target.id);
         if (item && positions.length === 2) {
           if (handle !== 'collision-to') {
-            item.from = [(positions[0] as Vec2)[0] + dx, (positions[0] as Vec2)[1] + dy];
+            item.from = [
+              tidy((positions[0] as Vec2)[0] + dx),
+              tidy((positions[0] as Vec2)[1] + dy),
+            ];
           }
           if (handle !== 'collision-from') {
-            item.to = [(positions[1] as Vec2)[0] + dx, (positions[1] as Vec2)[1] + dy];
+            item.to = [tidy((positions[1] as Vec2)[0] + dx), tidy((positions[1] as Vec2)[1] + dy)];
           }
         }
         break;
@@ -199,15 +212,15 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
         const item = stage.scene.models?.find((value) => value.id === target.id);
         if (item && handle === 'model-size') {
           item.size = [
-            Math.max(0, values[0] + dx * Math.abs(stage.scaleX ?? 1)),
-            Math.max(0, values[1] + dy * Math.abs(stage.scaleY ?? 1)),
+            Math.max(0, tidy(values[0] + dx * Math.abs(stage.scaleX ?? 1))),
+            Math.max(0, tidy(values[1] + dy * Math.abs(stage.scaleY ?? 1))),
             values[2],
           ];
         } else if (item && positions[0]) {
           const position = positions[0] as Vec3;
           item.position = [
-            position[0] + dx * (stage.scaleX ?? 1),
-            position[1] - dy * (stage.scaleY ?? 1),
+            tidy(position[0] + dx * (stage.scaleX ?? 1)),
+            tidy(position[1] - dy * (stage.scaleY ?? 1)),
             position[2],
           ];
         }
@@ -230,28 +243,34 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
             const angle = preview.rotations.get(model!.id) ?? 0;
             const c = Math.cos(angle),
               s = Math.sin(angle);
-            item.emissionSource.localPosition = transform.inverse([
-              start[0] + (c * dx + s * dy) * (stage.scaleX || 1),
-              start[1] + (-s * dx + c * dy) * (stage.scaleY || 1),
-              start[2],
-            ]);
+            item.emissionSource.localPosition = transform
+              .inverse([
+                start[0] + (c * dx + s * dy) * (stage.scaleX || 1),
+                start[1] + (-s * dx + c * dy) * (stage.scaleY || 1),
+                start[2],
+              ])
+              .map(tidy) as Vec3;
           }
         } else if (item && handle === 'light-range')
-          item.range = Math.max(0.0001, values[0] + dx / 0.12);
+          item.range = Math.max(0.0001, tidy(values[0] + dx / 0.12));
         else if (item && handle === 'move' && !item.emissionSource && positions[0])
           item.position = move3(positions[0] as Vec3);
         break;
       }
       case 'fogVolume': {
         const item = stage.scene.effects?.fogVolumes?.find((value) => value.id === target.id);
-        if (item && handle === 'fog-radius') item.radius = Math.max(0, values[0] + dx);
+        if (item && handle === 'fog-radius') item.radius = Math.max(0, tidy(values[0] + dx));
         else if (item && positions[0]) item.position = move3(positions[0] as Vec3);
         break;
       }
       case 'particleEmitter': {
         const item = stage.scene.effects?.particleEmitters?.find((value) => value.id === target.id);
         if (item && handle === 'emitter-size') {
-          item.size = [Math.max(0, values[0] + dx), Math.max(0, values[1] + dy), values[2]];
+          item.size = [
+            Math.max(0, tidy(values[0] + dx)),
+            Math.max(0, tidy(values[1] + dy)),
+            values[2],
+          ];
         } else if (item && positions[0]) item.position = move3(positions[0] as Vec3);
         break;
       }
@@ -315,11 +334,17 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
       });
     } else if (drag.mode === 'object' && drag.selection && drag.positions) {
       const current = worldAt(event.clientX, event.clientY);
+      const step = event.altKey ? FINE_STEP : 1;
+      const dx = snapTo(current.x - drag.startX, step);
+      const dy = snapTo(current.y - drag.startY, step);
+      const [lastX, lastY] = drag.moved ?? [0, 0];
+      if (dx === lastX && dy === lastY) return;
+      drag.moved = [dx, dy];
       moveSelection(
         drag.selection,
         drag.positions,
-        current.x - drag.startX,
-        current.y - drag.startY,
+        dx,
+        dy,
         drag.handle ?? 'move',
         drag.values ?? []
       );
@@ -333,11 +358,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
       event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
-  const handleWheel = (event: React.WheelEvent<SVGSVGElement>) => {
-    event.preventDefault();
-    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
-    onCameraChange({ scale: Math.min(8, Math.max(0.1, camera.scale * factor)) });
-  };
+  useWheelZoom(svgRef, camera, onCameraChange, ZOOM_LIMITS);
 
   const blastComplete =
     stage.blastLeft !== undefined &&
@@ -356,7 +377,6 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        onWheel={handleWheel}
       >
         <defs>
           <pattern
@@ -457,6 +477,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
           return (
             <g
               key={model.id}
+              className={`stageModel ${active ? 'active' : ''}`}
               data-model={model.id}
               data-emission-strength={emission.emissiveStrength}
               onPointerDown={(event) => beginObjectDrag(event, { kind: 'model', id: model.id })}
@@ -521,6 +542,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
           return (
             <g
               key={collision.id}
+              data-collision={collision.id}
               onPointerDown={(event) =>
                 beginObjectDrag(event, { kind: 'collision', id: collision.id })
               }

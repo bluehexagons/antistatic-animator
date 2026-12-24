@@ -7,6 +7,11 @@
 import type { Keyframe, AnimationMap, Animation } from '../types';
 import { save } from '../operations/file-operations';
 
+export interface ToolsOptions {
+  onEdited?: () => void;
+  saveAnimations?: (animFile: string, parsed: AnimationMap) => Promise<void>;
+}
+
 const bubbleOffset = (hurtbubbles: readonly number[], index: number): number | null => {
   const bubbleCount = Math.floor(hurtbubbles.length / 4);
   if (!Number.isInteger(index)) return null;
@@ -24,12 +29,17 @@ const deleteBubbleOffset = (hurtbubbles: readonly number[], index: number): numb
 };
 
 /**
- * Create the Tools API object with references to state
+ * Create the Tools API object with references to state.
+ *
+ * Tools hands out live keyframes for scripts to change. `onEdited` runs once a
+ * script has finished with them, so that the editor can redraw and record an
+ * undo step for whatever changed.
  */
 export const createTools = (
   getParsed: () => AnimationMap | null,
   getLoadedAnimation: () => Animation | null,
-  getAnimFile: () => string
+  getAnimFile: () => string,
+  { onEdited = () => {}, saveAnimations = save }: ToolsOptions = {}
 ) => {
   const Tools = {
     /**
@@ -38,10 +48,14 @@ export const createTools = (
     *iterateKeyframes(): Generator<Keyframe, void, void> {
       const parsed = getParsed();
       if (!parsed) return;
-      for (const a of Object.getOwnPropertyNames(parsed)) {
-        for (const kf of parsed[a].keyframes) {
-          yield kf;
+      try {
+        for (const a of Object.getOwnPropertyNames(parsed)) {
+          for (const kf of parsed[a].keyframes) {
+            yield kf;
+          }
         }
+      } finally {
+        onEdited();
       }
     },
 
@@ -51,8 +65,12 @@ export const createTools = (
     *iterateCurrentKeyframes(): Generator<Keyframe, void, void> {
       const loadedAnimation = getLoadedAnimation();
       if (!loadedAnimation) return;
-      for (const kf of loadedAnimation.keyframes) {
-        yield kf;
+      try {
+        for (const kf of loadedAnimation.keyframes) {
+          yield kf;
+        }
+      } finally {
+        onEdited();
       }
     },
 
@@ -62,8 +80,12 @@ export const createTools = (
     *iterateAnimations(): Generator<Animation, void, void> {
       const parsed = getParsed();
       if (!parsed) return;
-      for (const a of Object.getOwnPropertyNames(parsed)) {
-        yield parsed[a];
+      try {
+        for (const a of Object.getOwnPropertyNames(parsed)) {
+          yield parsed[a];
+        }
+      } finally {
+        onEdited();
       }
     },
 
@@ -110,7 +132,7 @@ export const createTools = (
       const parsed = getParsed();
       if (!parsed) return false;
       try {
-        await save(animFile, parsed);
+        await saveAnimations(animFile, parsed);
         return true;
       } catch (error) {
         console.error('Tools.save failed', error);

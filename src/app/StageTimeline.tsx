@@ -15,6 +15,8 @@ import type {
 } from '../stage/types';
 import { isStageRotationTrack, isStageMaterialTrack } from '../stage/types';
 import { EMISSION_MAX, stageAuthoredEmission, stageMaterialSlots } from '../stage/emission';
+import { NumberInput } from './NumberInput';
+import { tidy } from './keyboard';
 
 interface StageTimelineProps {
   stage: StageDocument;
@@ -71,6 +73,39 @@ const initialTrack = (
     target: { kind: target.kind, id: target.id.trim() },
     keyframes: [{ time: 0, position: initialPosition(stage, target.kind, target.id) }],
   };
+};
+
+/** Commits when finished: reordering on every digit would move the field being typed in. */
+const KeyframeTime: React.FC<{ time: number; onCommit: (time: number) => boolean }> = ({
+  time,
+  onCommit,
+}) => {
+  const [draft, setDraft] = useState(String(time));
+  useEffect(() => setDraft(String(time)), [time]);
+  return (
+    <label>
+      frame
+      <input
+        type="number"
+        min="0"
+        step="1"
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          const next = Number(draft);
+          const accepted =
+            draft.trim() !== '' &&
+            Number.isFinite(next) &&
+            next >= 0 &&
+            (next === time || onCommit(next));
+          if (!accepted) setDraft(String(time));
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+        }}
+      />
+    </label>
+  );
 };
 
 export const StageTimeline: React.FC<StageTimelineProps> = ({
@@ -130,6 +165,8 @@ export const StageTimeline: React.FC<StageTimelineProps> = ({
   const canAddTrack =
     !!chosenNewTarget &&
     !animation?.tracks.some((track) => targetValue(track.target) === targetValue(chosenNewTarget));
+  // Playback stops between frames; new keyframes use the time shown on the button.
+  const newKeyframeTime = Number(frame.toFixed(2));
   const frameRef = useRef(frame);
   const directionRef = useRef(1);
   frameRef.current = frame;
@@ -236,21 +273,22 @@ export const StageTimeline: React.FC<StageTimelineProps> = ({
         />
         <label className="stageFrameField">
           frame
-          <input
-            type="number"
-            min="0"
+          <NumberInput
+            min={0}
             max={lastFrame}
-            step="0.01"
+            step={0.01}
             value={Number(Math.min(frame, lastFrame).toFixed(2))}
-            onChange={(event) => {
+            onChange={(next) => {
               onPlayingChange(false);
-              onFrameChange(Math.min(lastFrame, Math.max(0, Number(event.target.value) || 0)));
+              onFrameChange(next);
             }}
           />
           / {Number(lastFrame.toFixed(2))}
         </label>
         <span className="grow" />
-        <span className="stats">{animation.tracks.length} tracks</span>
+        <span className="stats">
+          {animation.tracks.length} track{animation.tracks.length === 1 ? '' : 's'}
+        </span>
         <select
           aria-label="New track target"
           value={
@@ -400,29 +438,16 @@ export const StageTimeline: React.FC<StageTimelineProps> = ({
               <div className="stageKeyframes">
                 {track.keyframes.map((keyframe, keyframeIndex) => (
                   <div className="stageKeyframe" key={keyframeIndex}>
-                    <label>
-                      frame
-                      <input
-                        type="number"
-                        min="0"
-                        step="1"
-                        value={keyframe.time}
-                        onChange={(event) => {
-                          const time = Number(event.target.value);
-                          if (
-                            !Number.isFinite(time) ||
-                            time < 0 ||
-                            track.keyframes.some(
-                              (other, index) => index !== keyframeIndex && other.time === time
-                            )
-                          )
-                            return;
-                          keyframe.time = time;
-                          track.keyframes.sort((a, b) => a.time - b.time);
-                          onChange();
-                        }}
-                      />
-                    </label>
+                    <KeyframeTime
+                      time={keyframe.time}
+                      onCommit={(time) => {
+                        if (track.keyframes.some((other) => other.time === time)) return false;
+                        keyframe.time = time;
+                        track.keyframes.sort((a, b) => a.time - b.time);
+                        onChange();
+                        return true;
+                      }}
+                    />
                     {(isStageMaterialTrack(track)
                       ? Array.isArray(track.keyframes[keyframeIndex].value)
                         ? (track.keyframes[keyframeIndex].value as Vec3)
@@ -435,20 +460,12 @@ export const StageTimeline: React.FC<StageTimelineProps> = ({
                             ? 'RGB'[componentIndex]
                             : 'strength'
                           : 'xyz'[componentIndex]}
-                        <input
-                          type="number"
-                          step="any"
+                        <NumberInput
                           value={component}
                           min={isStageMaterialTrack(track) ? 0 : undefined}
                           max={isStageMaterialTrack(track) ? EMISSION_MAX : undefined}
                           aria-label={`Track ${trackIndex + 1} keyframe ${keyframeIndex + 1} component ${componentIndex + 1}`}
-                          onChange={(event) => {
-                            const value = Number(event.target.value);
-                            if (
-                              !Number.isFinite(value) ||
-                              (isStageMaterialTrack(track) && (value < 0 || value > EMISSION_MAX))
-                            )
-                              return;
+                          onChange={(value) => {
                             if (isStageMaterialTrack(track)) {
                               const key = track.keyframes[keyframeIndex];
                               if (Array.isArray(key.value))
@@ -479,29 +496,35 @@ export const StageTimeline: React.FC<StageTimelineProps> = ({
                 <button
                   type="button"
                   className="btn ghost"
-                  disabled={track.keyframes.some((keyframe) => keyframe.time === frame)}
+                  disabled={track.keyframes.some((keyframe) => keyframe.time === newKeyframeTime)}
                   onClick={() => {
                     if (
-                      !Number.isFinite(frame) ||
-                      frame < 0 ||
-                      track.keyframes.some((keyframe) => keyframe.time === frame)
+                      !Number.isFinite(newKeyframeTime) ||
+                      newKeyframeTime < 0 ||
+                      track.keyframes.some((keyframe) => keyframe.time === newKeyframeTime)
                     )
                       return;
                     if (isStageMaterialTrack(track)) {
-                      const value = sampleStageMaterial(track.keyframes, frame);
+                      const value = sampleStageMaterial(track.keyframes, newKeyframeTime);
                       if (value !== undefined)
-                        track.keyframes.push({ time: frame, value: structuredClone(value) });
+                        track.keyframes.push({
+                          time: newKeyframeTime,
+                          value: structuredClone(value),
+                        });
                     } else {
                       const position =
-                        sampleStagePosition(track.keyframes, frame) ??
+                        sampleStagePosition(track.keyframes, newKeyframeTime) ??
                         initialPosition(stage, track.target.kind, track.target.id);
-                      track.keyframes.push({ time: frame, position: [...position] as Vec2 | Vec3 });
+                      track.keyframes.push({
+                        time: newKeyframeTime,
+                        position: position.map(tidy) as Vec2 | Vec3,
+                      });
                     }
                     track.keyframes.sort((a, b) => a.time - b.time);
                     onChange();
                   }}
                 >
-                  + keyframe at {Number(frame.toFixed(2))}
+                  + keyframe at {newKeyframeTime}
                 </button>
               </div>
             </div>

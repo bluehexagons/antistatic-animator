@@ -203,7 +203,8 @@ export const Inspector: React.FC<InspectorProps> = ({
             <div style={{ fontSize: 10, color: 'var(--fg-mute)', marginTop: 6, lineHeight: 1.5 }}>
               Bones: <strong style={{ color: 'var(--fg)' }}>{character.hurtbubbles.length}</strong>
               {' · '}
-              Use <kbd>WASD</kbd>/arrows to nudge (shift = ×5, alt = 0.1).
+              Use <kbd>WASD</kbd>/arrows to nudge (shift = ×5, alt = 0.1). Drags move whole units
+              (alt = 0.1).
               {' · '}
               Marquee-drag empty space to multi-select; <kbd>shift</kbd>-click toggles members.
             </div>

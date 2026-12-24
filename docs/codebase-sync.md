@@ -2,10 +2,9 @@
 
 ## Current baseline
 
-Checked 2026-10-08 against:
+Checked 2026-12-24 against:
 
-- Animator repository: `9ec430c` (`main`, package `0.2.0`)
-- Antistatic repository: `687ba112` (`main`, package `0.10.17`)
+- Antistatic repository: `7c4ac7e50` (`main`, package `0.11.0`)
 - Easing dependency: `v0.5.1` (the immutable version used by both packages)
 - Reference paths: `../antistatic/app/src/game/animation.ts`,
   `../antistatic/app/src/game/bubbles.ts`, `../antistatic/app/src/game/stage.ts`,
@@ -67,10 +66,8 @@ mesh transforms, material emission, or illumination.
 - Audio fields can be edited but audio assets are not discovered or played.
 - Runtime handler functions are not executed in the editor. Handler validation
   remains advisory because character-specific handlers are loaded by the game.
-- Modified keyframes are marked in the timeline, but the sidebar has no
-  per-animation dirty badges.
-- Antistatic's current debug watcher reloads character data, not stage files;
-  stage live reload remains a game-side follow-up.
+- Live stage previews update visuals only. Collision, hazards and wind need a
+  game restart; see [live updates](live-updates.md).
 - Stage `autoplay`, `randomStart`, stage coordinate scaling, and some runtime
   lighting/material transforms are preserved but not fully simulated.
 - Stage wind zones remain JSON-authored and preserved; dedicated inspector and

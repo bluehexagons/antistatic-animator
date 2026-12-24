@@ -62,10 +62,12 @@ describe('appReducer SET_ANIMATION', () => {
     expect(next.parsed?.utilt).toBe(parsed.utilt); // other entries unchanged
   });
 
-  it('REPLACE_STATE restores a full state snapshot', () => {
-    const restored = { ...initialState, animationName: 'restored' };
-    const next = appReducer(initialState, { type: 'REPLACE_STATE', payload: restored });
-    expect(next).toBe(restored);
+  it('keeps the open animation on its entry when an edit replaces the map', () => {
+    const parsed = { jab: anim(), utilt: anim() };
+    const start = { ...initialState, parsed, animation: parsed.jab, animationName: 'jab' };
+    const edited = { ...parsed, jab: anim() };
+    const next = appReducer(start, { type: 'SET_PARSED', payload: edited, history: true });
+    expect(next.animation).toBe(edited.jab);
   });
 });
 
@@ -98,6 +100,7 @@ describe('undo tracking', () => {
         payload: { animation: anim(), updateParsed: true },
       })
     ).toBe(true);
+    expect(isUndoTracked({ type: 'SET_PARSED', payload: null, history: true })).toBe(true);
     expect(isUndoTracked({ type: 'SET_STAGE', payload: null })).toBe(false);
     expect(isUndoTracked({ type: 'SET_STAGE', payload: null, history: true })).toBe(true);
   });

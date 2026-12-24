@@ -4,10 +4,12 @@
  * individual coords. Forward-compatible with a future Z axis.
  */
 
-import React, { useCallback, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import type { Animation, EntityData, HurtbubbleData } from '../animator/types';
 import { HurtbubbleStateById, HurtbubbleStateId, HurtbubbleStates } from '../animator/schema';
 import { boneModelLabel } from '../animator/rendering/character-info';
+import { NumberInput } from './NumberInput';
+import { nudgeFor, tidy } from './keyboard';
 
 export interface BubbleEditorProps {
   character: EntityData;
@@ -32,63 +34,28 @@ export const BubbleEditor: React.FC<BubbleEditorProps> = ({
   const hb = kf?.hurtbubbles;
   const bones = character.hurtbubbles;
 
-  // Keyboard nudge handler scoped to this editor (works whenever any input here is focused
-  // or when no other editable target has focus).
-  const nudge = useCallback(
-    (dx: number, dy: number) => {
-      if (selectedBubble < 0 || !hb) return;
-      const i = selectedBubble * FIELDS;
-      if (i >= hb.length) return;
-      hb[i] = (hb[i] ?? 0) + dx;
-      hb[i + 1] = (hb[i + 1] ?? 0) + dy;
-      onChange();
-    },
-    [selectedBubble, hb, onChange]
-  );
-
+  // Works whenever no control that uses the same keys has focus.
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      // Don't hijack if user is typing in an input/textarea/contenteditable.
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) {
-        return;
-      }
-      const step = e.shiftKey ? 5 : e.altKey ? 0.1 : 1;
-      switch (e.key.toLowerCase()) {
-        case 'arrowup':
-        case 'w':
-          nudge(0, step);
-          e.preventDefault();
-          break;
-        case 'arrowdown':
-        case 's':
-          nudge(0, -step);
-          e.preventDefault();
-          break;
-        case 'arrowleft':
-        case 'a':
-          nudge(-step, 0);
-          e.preventDefault();
-          break;
-        case 'arrowright':
-        case 'd':
-          nudge(step, 0);
-          e.preventDefault();
-          break;
-      }
+    const handler = (event: KeyboardEvent) => {
+      const nudge = nudgeFor(event);
+      const i = selectedBubble * FIELDS;
+      if (!nudge || !hb || i < 0 || i >= hb.length) return;
+      event.preventDefault();
+      hb[i] = tidy((hb[i] ?? 0) + nudge.dx);
+      hb[i + 1] = tidy((hb[i + 1] ?? 0) + nudge.dy);
+      onChange();
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [nudge]);
+  }, [selectedBubble, hb, onChange]);
 
   if (!hb || !Array.isArray(hb) || hb.length === 0) {
     return <div className="listEmpty">No hurtbubbles in this keyframe</div>;
   }
 
   const count = Math.floor(hb.length / FIELDS);
-  const setField = (idx: number, f: number, value: string) => {
-    const num = parseFloat(value);
-    hb[idx * FIELDS + f] = Number.isFinite(num) ? num : 0;
+  const setField = (idx: number, f: number, value: number) => {
+    hb[idx * FIELDS + f] = value;
     onChange();
   };
 
@@ -153,13 +120,11 @@ export const BubbleEditor: React.FC<BubbleEditorProps> = ({
                 )}
               </span>
               {[0, 1, 2].map((f) => (
-                <input
+                <NumberInput
                   key={f}
-                  type="number"
                   aria-label={`${info?.name ?? `Hurtbubble ${i}`} ${['x', 'y', 'radius'][f]}`}
-                  step="any"
                   value={Number.isFinite(hb[base + f]) ? hb[base + f] : 0}
-                  onChange={(e) => setField(i, f, e.target.value)}
+                  onChange={(value) => setField(i, f, value)}
                   onFocus={() => onSelectBubble(i)}
                 />
               ))}

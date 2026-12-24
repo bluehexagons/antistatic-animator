@@ -60,7 +60,7 @@ const NumberPropertyInput: React.FC<{
           setDraft(String(value));
           return;
         }
-        onCommit(next);
+        if (next !== value) onCommit(next);
         setDraft(String(next));
       }}
     />
@@ -173,7 +173,7 @@ export const PropertiesEditor: React.FC<PropertiesEditorProps> = ({
                   t === 'array'
                     ? Array.isArray(parsed)
                     : !!parsed && typeof parsed === 'object' && !Array.isArray(parsed);
-                if (ok) setKey(k, parsed);
+                if (ok && JSON.stringify(parsed) !== JSON.stringify(v)) setKey(k, parsed);
               } catch {
                 // Keep the previous value until the user enters valid JSONC.
               }
@@ -191,7 +191,9 @@ export const PropertiesEditor: React.FC<PropertiesEditorProps> = ({
               type="text"
               list={listId}
               defaultValue={typeof v === 'string' ? v : String(v ?? '')}
-              onBlur={(e) => setKey(k, e.target.value)}
+              onBlur={(e) => {
+                if (e.target.value !== e.target.defaultValue) setKey(k, e.target.value);
+              }}
             />
             {suggestList && (
               <datalist id={listId}>
@@ -270,7 +272,7 @@ const AddProperty: React.FC<AddPropertyProps> = ({ existing, onAdd, suggestions 
     setName('');
   };
 
-  const listId = 'propname-suggestions';
+  const listId = useId();
   const allSuggestions = useMemo(() => {
     const base = suggestions ?? Object.keys(defaultTypes);
     return base.filter((k) => !existing.has(k)).sort();

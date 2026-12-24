@@ -4,12 +4,7 @@ import {
   hasClipboardKeyframe,
   pasteKeyframe,
 } from '../animator/operations/clipboard';
-import {
-  ensureBaseline,
-  isKeyframeModified,
-  resetBaseline,
-  clearBaselines,
-} from '../animator/operations/diff';
+import { modifiedKeyframes } from '../animator/operations/diff';
 import type { Keyframe } from '../animator/types';
 
 const kf = (over: Partial<Keyframe> = {}): Keyframe => ({
@@ -54,50 +49,24 @@ describe('clipboard', () => {
   });
 });
 
-describe('diff baseline tracking', () => {
-  beforeEach(() => clearBaselines());
-
-  it('reports nothing modified right after baseline', () => {
-    const keyframes = [kf(), kf({ duration: 5 })];
-    ensureBaseline(keyframes);
-    expect(isKeyframeModified(keyframes, keyframes[0])).toBe(false);
-    expect(isKeyframeModified(keyframes, keyframes[1])).toBe(false);
+describe('unsaved keyframe markers', () => {
+  it('marks edited and added keyframes', () => {
+    const saved = [kf(), kf({ duration: 5 })];
+    expect(modifiedKeyframes(saved, structuredClone(saved))).toEqual([false, false]);
+    expect(modifiedKeyframes(saved, [kf({ duration: 99 }), kf({ duration: 5 })])).toEqual([
+      true,
+      false,
+    ]);
+    expect(modifiedKeyframes(saved, [...saved, kf({ duration: 1 })])).toEqual([false, false, true]);
   });
 
-  it('detects an in-place edit', () => {
-    const keyframes = [kf()];
-    ensureBaseline(keyframes);
-    keyframes[0].duration = 99;
-    expect(isKeyframeModified(keyframes, keyframes[0])).toBe(true);
+  it('ignores a new order but marks a copy of a saved keyframe', () => {
+    const saved = [kf(), kf({ duration: 5 })];
+    expect(modifiedKeyframes(saved, [saved[1], saved[0]])).toEqual([false, false]);
+    expect(modifiedKeyframes(saved, [saved[0], kf(), saved[1]])).toEqual([false, true, false]);
   });
 
-  it('treats a newly added keyframe as modified', () => {
-    const keyframes = [kf()];
-    ensureBaseline(keyframes);
-    const added = kf({ duration: 1 });
-    keyframes.push(added);
-    expect(isKeyframeModified(keyframes, added)).toBe(true);
-  });
-
-  it('ensureBaseline is idempotent (does not re-snapshot after edits)', () => {
-    const keyframes = [kf()];
-    ensureBaseline(keyframes);
-    keyframes[0].duration = 42;
-    ensureBaseline(keyframes); // must NOT capture the edited state
-    expect(isKeyframeModified(keyframes, keyframes[0])).toBe(true);
-  });
-
-  it('resetBaseline re-snapshots on next ensure', () => {
-    const keyframes = [kf()];
-    ensureBaseline(keyframes);
-    keyframes[0].duration = 7;
-    resetBaseline(keyframes);
-    ensureBaseline(keyframes);
-    expect(isKeyframeModified(keyframes, keyframes[0])).toBe(false);
-  });
-
-  it('untracked arrays report not-modified', () => {
-    const keyframes = [kf()];
-    expect(isKeyframeModified(keyframes, keyframes[0])).toBe(false);
+  it('marks everything in an animation that was never saved', () => {
+    expect(modifiedKeyframes(undefined, [kf()])).toEqual([true]);
   });
 });

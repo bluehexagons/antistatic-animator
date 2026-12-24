@@ -12,6 +12,7 @@ import type { Animation, EntityData, Hitbubble, Keyframe } from '../animator/typ
 import { HitbubbleColors, HitbubbleFlags, HitbubbleTypes, flagsToNames } from '../animator/schema';
 import { followCandidates } from '../utils';
 import { PropertiesEditor } from './PropertiesEditor';
+import { NumberInput } from './NumberInput';
 
 /** Keys the card already edits with dedicated controls — hidden from the
  *  generic "other properties" editor so they aren't shown twice. */
@@ -138,11 +139,11 @@ const HitbubbleRow: React.FC<HitbubbleRowProps> = ({
   };
 
   const smearObject = hb.smear && typeof hb.smear === 'object' ? hb.smear : null;
-  const setSmearField = (key: 'x' | 'y' | 'follow', value: string) => {
+  const setSmear = (change: { x?: number; y?: number; follow?: string }) => {
     if (!smearObject) return;
-    if (!value) delete smearObject[key];
-    else if (key === 'follow') smearObject.follow = value;
-    else smearObject[key] = Number(value) || 0;
+    Object.assign(smearObject, change);
+    for (const key of ['x', 'y', 'follow'] as const)
+      if (smearObject[key] === undefined || smearObject[key] === '') delete smearObject[key];
     onChange();
   };
 
@@ -223,13 +224,11 @@ const HitbubbleRow: React.FC<HitbubbleRowProps> = ({
         {FIELD_DEFS.map((f) => (
           <label key={f.key} className="hbField" title={f.label}>
             <span>{f.label}</span>
-            <input
-              type="number"
-              step={f.step ?? '0.1'}
-              value={(hb[f.key] as number | undefined) ?? ''}
-              onChange={(e) =>
-                set(f.key, e.target.value === '' ? undefined : parseFloat(e.target.value))
-              }
+            <NumberInput
+              step={f.step}
+              value={hb[f.key] as number | undefined}
+              onChange={(value) => set(f.key, value)}
+              onClear={() => set(f.key, undefined)}
             />
           </label>
         ))}
@@ -300,25 +299,23 @@ const HitbubbleRow: React.FC<HitbubbleRowProps> = ({
             <input
               list={`hb-follow-${index}`}
               value={smearObject.follow ?? ''}
-              onChange={(e) => setSmearField('follow', e.target.value)}
+              onChange={(e) => setSmear({ follow: e.target.value })}
             />
           </label>
           <label className="hbField" title="Smear X offset">
             <span>smear x</span>
-            <input
-              type="number"
-              step="any"
-              value={smearObject.x ?? ''}
-              onChange={(e) => setSmearField('x', e.target.value)}
+            <NumberInput
+              value={smearObject.x}
+              onChange={(x) => setSmear({ x })}
+              onClear={() => setSmear({ x: undefined })}
             />
           </label>
           <label className="hbField" title="Smear Y offset">
             <span>smear y</span>
-            <input
-              type="number"
-              step="any"
-              value={smearObject.y ?? ''}
-              onChange={(e) => setSmearField('y', e.target.value)}
+            <NumberInput
+              value={smearObject.y}
+              onChange={(y) => setSmear({ y })}
+              onClear={() => setSmear({ y: undefined })}
             />
           </label>
         </div>

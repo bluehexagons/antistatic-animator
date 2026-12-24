@@ -1,46 +1,25 @@
-/**
- * Session diff tracking.
- *
- * Records a baseline of an animation's keyframes the first time it is seen
- * this session, then reports which keyframes have been edited or newly added
- * since. Used to mark unsaved changes in the timeline.
- *
- * The baseline is keyed by the keyframes array reference (stable across the
- * editor's in-place edits — App shallow-clones the animation but keeps the
- * same keyframes array) and each keyframe is anchored by object identity.
- * A keyframe present in the baseline with a changed serialisation is
- * "edited"; one absent from the baseline is "new". Reordering keeps identity,
- * so it doesn't produce false positives.
- */
+/** Find which keyframes differ from the saved animation, for the timeline's markers. */
 
 import type { Keyframe } from '../types';
 
-const baselines = new Map<readonly Keyframe[], Map<Keyframe, string>>();
-
-const serialize = (kf: Keyframe): string => JSON.stringify(kf);
-
-/** Snapshot a keyframes array the first time it's seen. No-op after. */
-export const ensureBaseline = (keyframes: readonly Keyframe[]): void => {
-  if (baselines.has(keyframes)) return;
-  const map = new Map<Keyframe, string>();
-  for (const kf of keyframes) map.set(kf, serialize(kf));
-  baselines.set(keyframes, map);
-};
-
-/** True when a keyframe was added or edited since the baseline snapshot. */
-export const isKeyframeModified = (keyframes: readonly Keyframe[], kf: Keyframe): boolean => {
-  const map = baselines.get(keyframes);
-  if (!map) return false;
-  if (!map.has(kf)) return true; // added this session
-  return map.get(kf) !== serialize(kf); // edited in place
-};
-
-/** Forget one keyframes array's baseline (re-snapshotted on next sighting). */
-export const resetBaseline = (keyframes: readonly Keyframe[]): void => {
-  baselines.delete(keyframes);
-};
-
-/** Forget every baseline — e.g. after a successful save. */
-export const clearBaselines = (): void => {
-  baselines.clear();
+/**
+ * One flag per keyframe: true when it was edited or added since the save.
+ * Keyframes match by content, so moving one does not mark it. A copy of a saved
+ * keyframe is an addition, so each saved keyframe accounts for one match.
+ */
+export const modifiedKeyframes = (
+  saved: readonly Keyframe[] | undefined,
+  keyframes: readonly Keyframe[]
+): boolean[] => {
+  const unmatched = new Map<string, number>();
+  for (const keyframe of saved ?? []) {
+    const content = JSON.stringify(keyframe);
+    unmatched.set(content, (unmatched.get(content) ?? 0) + 1);
+  }
+  return keyframes.map((keyframe) => {
+    const content = JSON.stringify(keyframe);
+    const count = unmatched.get(content) ?? 0;
+    if (count > 0) unmatched.set(content, count - 1);
+    return count === 0;
+  });
 };

@@ -16,7 +16,7 @@ import {
   hasClipboardKeyframe,
   pasteKeyframe,
 } from '../animator/operations/clipboard';
-import { ensureBaseline, isKeyframeModified } from '../animator/operations/diff';
+import { modifiedKeyframes } from '../animator/operations/diff';
 import { ThumbnailPreview } from './ThumbnailPreview';
 
 export type LoopMode = 'once' | 'loop' | 'ping-pong';
@@ -26,6 +26,8 @@ const newKeyframe = (): Keyframe => ({ duration: 1 });
 export interface TimelineProps {
   character: EntityData;
   animation: Animation;
+  /** The animation as last loaded or saved, to mark unsaved keyframes. */
+  savedAnimation?: Animation;
   keyframe: number;
   onKeyframeSelect: (i: number) => void;
   onAnimationChange: () => void;
@@ -40,6 +42,7 @@ export interface TimelineProps {
 export const Timeline: React.FC<TimelineProps> = ({
   character,
   animation,
+  savedAnimation,
   keyframe,
   onKeyframeSelect,
   onAnimationChange,
@@ -57,8 +60,10 @@ export const Timeline: React.FC<TimelineProps> = ({
     [animation]
   );
 
-  // Snapshot the keyframes for session diff tracking (idempotent per array).
-  ensureBaseline(animation.keyframes);
+  const modifiedFlags = useMemo(
+    () => modifiedKeyframes(savedAnimation?.keyframes, animation.keyframes),
+    [animation, savedAnimation]
+  );
   const [clipReady, setClipReady] = useState(hasClipboardKeyframe());
 
   const copyAt = (i: number) => {
@@ -399,7 +404,7 @@ export const Timeline: React.FC<TimelineProps> = ({
           const width = Math.max(70, Math.min(140, 64 + (kf.duration ?? 1) * 4));
           const hasHits = objHas(kf, 'hitbubbles');
           const tween = (kf as { tween?: string }).tween;
-          const modified = isKeyframeModified(animation.keyframes, kf);
+          const modified = modifiedFlags[i];
           return (
             <div
               key={i}
@@ -425,7 +430,7 @@ export const Timeline: React.FC<TimelineProps> = ({
             >
               <div className="kfBadges">
                 {modified && (
-                  <span className="kfBadge mod" title="Modified this session (unsaved)">
+                  <span className="kfBadge mod" title="Unsaved changes">
                     ●
                   </span>
                 )}
