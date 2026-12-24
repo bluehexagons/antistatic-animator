@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, screen } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { pathToFileURL } from 'node:url';
@@ -138,9 +138,11 @@ const requireString = (value: unknown, name: string): string => {
 
 function createWindow() {
   // Create the browser window.
+  // Leave room for all three panels on displays that have it.
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
   const win = new BrowserWindow({
-    width: 800,
-    height: 600,
+    width: Math.min(1440, workArea.width),
+    height: Math.min(900, workArea.height),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -151,6 +153,20 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event, url) => {
     if (!isApplicationUrl(url, applicationUrl)) event.preventDefault();
+  });
+  // The renderer blocks closing while it has unsaved edits. Unlike a browser,
+  // Electron then keeps the window open without asking anything.
+  win.webContents.on('will-prevent-unload', (event) => {
+    const discard = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      message: 'Discard unsaved edits?',
+      detail: 'Any changes that have not been saved will be lost.',
+      buttons: ['Discard edits', 'Keep editing'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (discard === 0) event.preventDefault();
   });
   win.webContents.on('destroyed', () => {
     closeStorageWatchers(win.webContents);
@@ -406,8 +422,10 @@ app.on('window-all-closed', () => {
   }
 });
 
+// Stop the game only once every window has closed: unsaved edits can still
+// cancel the quit before that.
 let disposing = false;
-app.on('before-quit', (event) => {
+app.on('will-quit', (event) => {
   if (disposing) return;
   event.preventDefault();
   disposing = true;

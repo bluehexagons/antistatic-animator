@@ -59,6 +59,9 @@ non-ASCII characters in both the extracted and project paths.
       and the stage opens with the saved value.
 - [ ] With the stage open, replace its file externally. Wait for **Reload
       changed**, confirm **Save** is disabled, and reload to see the new value.
+- [ ] Make an edit and close the window. Choose **Keep editing** and confirm the
+      edit, and any running game session, are still there. Close again and choose
+      **Discard edits** to exit.
 - [ ] Open the adjacent Antistatic checkout and start a headless session in
       **Game tools**. Run an observation, stop the session, and close Animator.
       Confirm its game process exits. Use the source Node version and native build
