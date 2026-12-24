@@ -361,6 +361,10 @@ export const parseStageDocument = (source: string): StageParseResult => {
   return { document, issues: semanticIssues(document) };
 };
 
+/** Where a new stage named `name` is saved. */
+export const stagePathFor = (name: string): string =>
+  `stages/${name.toLowerCase().replace(/[^a-z0-9_-]+/g, '') || 'stage'}.json`;
+
 export const createStageDocument = (name = 'New Stage'): StageDocument => ({
   name,
   order: 0,

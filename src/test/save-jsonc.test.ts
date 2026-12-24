@@ -5,7 +5,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { renderAnimationFile, buildJsoncEdits } from '../animator/operations/file-operations';
+import { renderAnimationFile } from '../animator/operations/file-operations';
+import { parseAnimationDocument } from '../animator/parsing';
 import type { AnimationMap } from '../animator/types';
 
 const ORIGINAL = `{
@@ -81,11 +82,25 @@ describe('renderAnimationFile', () => {
         keyframes: [{ duration: 5, hurtbubbles: [0, 0, 1, 1, 0, 5, 1, 1] }],
       },
     };
-    const edits = buildJsoncEdits(ORIGINAL, parsed);
-    expect(edits.length).toBeGreaterThan(0);
     const out = renderAnimationFile(ORIGINAL, parsed);
     expect(out).not.toContain('"attack"');
     expect(out).toContain('// header comment about this file');
+  });
+
+  it('renames an animation without touching the rest of the file', () => {
+    const { idle, attack } = parseAnimationDocument(ORIGINAL);
+    const out = renderAnimationFile(ORIGINAL, { 'idle "2"': idle, attack });
+    expect(out).toBe(ORIGINAL.replace('"idle"', '"idle \\"2\\""'));
+  });
+
+  it('adds an animation in place and removes neighbours', () => {
+    const { idle, attack } = parseAnimationDocument(ORIGINAL);
+    const three = renderAnimationFile(ORIGINAL, { idle, hop: { keyframes: [] }, attack });
+    expect(Object.keys(parseAnimationDocument(three))).toEqual(['idle', 'hop', 'attack']);
+    expect(three).toContain('// about-to-edit anim');
+    expect(parseAnimationDocument(renderAnimationFile(three, { idle }))).toEqual({ idle });
+    expect(parseAnimationDocument(renderAnimationFile(three, { attack }))).toEqual({ attack });
+    expect(parseAnimationDocument(renderAnimationFile(three, {}))).toEqual({});
   });
 
   it('falls back to JSON.stringify when there is no original text', () => {

@@ -4,7 +4,7 @@
  * Sections: Animation properties · Stats · Keyframe properties · Hitbubbles · Hurtbubbles.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { Animation, EntityData } from '../animator/types';
 import { PropertiesEditor, type Obj } from './PropertiesEditor';
 import { BubbleEditor } from './BubbleEditor';
@@ -16,6 +16,11 @@ import { objHas } from '../utils';
 export interface InspectorProps {
   character: EntityData;
   animation: Animation;
+  animationName: string;
+  /** Other animations that name this one. */
+  mentionedBy: string[];
+  /** Returns false when the name is taken. */
+  onRenameAnimation: (name: string) => boolean;
   keyframe: number;
   selectedBubble: number;
   onSelectBubble: (i: number) => void;
@@ -102,6 +107,9 @@ const Stat: React.FC<{ label: string; value: React.ReactNode }> = ({ label, valu
 export const Inspector: React.FC<InspectorProps> = ({
   character,
   animation,
+  animationName,
+  mentionedBy,
+  onRenameAnimation,
   keyframe,
   selectedBubble,
   onSelectBubble,
@@ -109,6 +117,8 @@ export const Inspector: React.FC<InspectorProps> = ({
   onSelectHitbubble,
   onAnimationChange,
 }) => {
+  const [nameError, setNameError] = useState('');
+  useEffect(() => setNameError(''), [animationName]);
   const kf = animation.keyframes[keyframe];
   const stats = calcStats(animation);
   const hitCount = Array.isArray(kf?.hitbubbles)
@@ -149,6 +159,37 @@ export const Inspector: React.FC<InspectorProps> = ({
         )}
       </Section>
       <Section title="Animation" count={`${animation.keyframes.length} kf`}>
+        <div className="propRow">
+          <label htmlFor="animation-name">name</label>
+          <input
+            key={animationName}
+            id="animation-name"
+            type="text"
+            spellCheck={false}
+            defaultValue={animationName}
+            onBlur={(event) => {
+              const next = event.target.value.trim();
+              if (next === animationName) return;
+              const taken = !next || !onRenameAnimation(next);
+              if (taken) event.target.value = animationName;
+              setNameError(taken && next ? `"${next}" is already used.` : '');
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur();
+            }}
+          />
+        </div>
+        {nameError && (
+          <div className="stageIssue" role="alert">
+            {nameError}
+          </div>
+        )}
+        {mentionedBy.length > 0 && (
+          <div className="stageHint" title={mentionedBy.join(', ')}>
+            Named by {mentionedBy.length} other animation{mentionedBy.length === 1 ? '' : 's'}.
+            Renaming does not change them, or names used in the game&apos;s code.
+          </div>
+        )}
         <PropertiesEditor obj={animation as unknown as Obj} onChange={onAnimationChange} />
       </Section>
       <Section title="Stats">

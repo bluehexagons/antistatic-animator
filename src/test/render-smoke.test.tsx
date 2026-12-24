@@ -112,6 +112,9 @@ describe('render smoke', () => {
   it('Inspector renders all sections', () => {
     const html = renderToStaticMarkup(
       <Inspector
+        animationName="jab"
+        mentionedBy={[]}
+        onRenameAnimation={() => true}
         character={character}
         animation={animation}
         keyframe={0}
@@ -152,6 +155,9 @@ describe('render smoke', () => {
   it('Inspector renders a continuation (hitbubbles:true) keyframe', () => {
     const html = renderToStaticMarkup(
       <Inspector
+        animationName="jab"
+        mentionedBy={[]}
+        onRenameAnimation={() => true}
         character={character}
         animation={animation}
         keyframe={1}
@@ -168,6 +174,9 @@ describe('render smoke', () => {
   it('Inspector renders an empty animation without a current keyframe', () => {
     const html = renderToStaticMarkup(
       <Inspector
+        animationName="jab"
+        mentionedBy={[]}
+        onRenameAnimation={() => true}
         character={character}
         animation={{ keyframes: [] }}
         keyframe={0}

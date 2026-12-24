@@ -319,6 +319,75 @@ describe('stage viewport', () => {
   });
 });
 
+describe('animation list', () => {
+  const names = () =>
+    [...host.querySelectorAll('.listItem')]
+      .slice(1)
+      .map((item) => item.querySelector('span')?.textContent);
+  const rename = (name: string) =>
+    act(async () => {
+      const input = host.querySelector<HTMLInputElement>('#animation-name')!;
+      input.focus();
+      type(input, name);
+      input.blur();
+    });
+
+  it('adds, duplicates, renames and deletes, one undo step each', async () => {
+    await click('jab');
+    await click('Duplicate');
+    expect(names()).toEqual(['idle', 'jab', 'jab-copy']);
+    expect(crumb()).toBe('jab-copy');
+    await rename('poke');
+    expect(crumb()).toBe('poke');
+    await act(async () => type(field('body x'), '9'));
+    await settle();
+    await click('New');
+    expect(crumb()).toBe('new-animation');
+    // It starts from the pose that was open.
+    expect(field('body x').value).toBe('9');
+    await click('idle');
+    await click('Delete');
+    expect(crumb()).toBe('jab');
+    await click('Save *');
+    expect(Object.keys(saved())).toEqual(['jab', 'poke', 'new-animation']);
+    expect(saved().jab).toEqual(animations().jab);
+
+    for (let step = 0; step < 5; step++) await click('Undo');
+    expect(names()).toEqual(['idle', 'jab']);
+    expect(crumb()).toBe('jab');
+    await click('Save *');
+    expect(saved()).toEqual(animations());
+  });
+
+  it('refuses a name that is already used', async () => {
+    await click('jab');
+    await rename('idle');
+    expect(host.querySelector<HTMLInputElement>('#animation-name')!.value).toBe('jab');
+    expect(host.textContent).toContain('"idle" is already used.');
+    await click('Save');
+  });
+});
+
+describe('stage files', () => {
+  it('creates a stage without a browser prompt', async () => {
+    await click('Stages');
+    await click('Create stage');
+    const create = host.querySelector<HTMLFormElement>('.createStage')!;
+    await act(async () => type(field('New stage name'), 'Arena'));
+    expect(create.textContent).toContain('stages/arena.json already exists');
+    expect(button('Create').disabled).toBe(true);
+    await act(async () => type(field('New stage name'), 'Sky Dock'));
+    expect(create.textContent).toContain('stages/skydock.json');
+    await act(async () =>
+      create.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    );
+    expect(host.querySelector('.createStage')).toBeNull();
+    expect(host.querySelector('.crumbs')!.textContent).toContain('skydock');
+    expect(JSON.parse(project.files['stages/skydock.json']).name).toBe('Sky Dock');
+    await click('Save');
+  });
+});
+
 describe('game tools', () => {
   afterEach(() => {
     delete (window as Partial<Window>).electronAPI;

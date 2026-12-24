@@ -5,6 +5,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { StageSceneItem } from '../stage/document';
 import type { StageSelection, StageSelectionKind } from '../stage/types';
+import { CreateStage } from './CreateStage';
 
 export type EditorMode = 'character' | 'stage';
 
@@ -27,10 +28,14 @@ export interface SidebarProps {
   /** Animations with unsaved changes. */
   changedAnimations: ReadonlySet<string>;
 
+  onAddAnimation: () => void;
+  onDuplicateAnimation: () => void;
+  onDeleteAnimation: () => void;
+
   stageFiles: string[];
   selectedStageFile: string | null;
   onSelectStageFile: (file: string) => void;
-  onCreateStage: () => void;
+  onCreateStage: (name: string) => Promise<boolean>;
   stageItems: StageSceneItem[];
   selectedStageItem: StageSelection;
   onSelectStageItem: (selection: StageSelection) => void;
@@ -71,6 +76,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectAnimation,
   animationKeyframeCounts,
   changedAnimations,
+  onAddAnimation,
+  onDuplicateAnimation,
+  onDeleteAnimation,
   stageFiles,
   selectedStageFile,
   onSelectStageFile,
@@ -83,6 +91,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const [fileFilter, setFileFilter] = useState('');
   const [animFilter, setAnimFilter] = useState('');
+  const [creating, setCreating] = useState(false);
   const [addKind, setAddKind] = useState<Exclude<StageSelectionKind, 'stage'>>('collision');
 
   const activeFiles = mode === 'stage' ? stageFiles : files;
@@ -111,6 +120,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     // A character's filter would hide the stages, and the other way around.
     setFileFilter('');
     setAnimFilter('');
+    setCreating(false);
     onModeChange(next);
   };
 
@@ -144,7 +154,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               className="miniAction"
-              onClick={onCreateStage}
+              onClick={() => setCreating(true)}
               title="Create stage"
               aria-label="Create stage"
             >
@@ -152,6 +162,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           )}
         </div>
+        {creating && (
+          <CreateStage
+            existing={stageFiles}
+            onCreate={onCreateStage}
+            onClose={() => setCreating(false)}
+          />
+        )}
         <input
           className="filterInput"
           aria-label={mode === 'stage' ? 'Filter stage files' : 'Filter characters'}
@@ -225,6 +242,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </ListItem>
             ))}
         </div>
+        {mode === 'character' && selectedFile && (
+          <div className="animationActions">
+            <button
+              type="button"
+              className="btn"
+              title="Add an animation that starts from the open pose"
+              onClick={onAddAnimation}
+            >
+              New
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={!selectedAnimation}
+              onClick={onDuplicateAnimation}
+            >
+              Duplicate
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={!selectedAnimation}
+              onClick={onDeleteAnimation}
+            >
+              Delete
+            </button>
+          </div>
+        )}
         {mode === 'stage' && selectedStageFile && (
           <div className="stageObjectActions">
             <select

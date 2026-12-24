@@ -17,7 +17,16 @@ import { pickElectronSource } from '../storage/switch-electron';
 import { FsAccessStorage } from '../storage/fs-access';
 import { UploadStorage } from '../storage/upload';
 import { detectCapabilities } from '../storage/types';
-import type { AnimationMap } from '../animator/types';
+import {
+  addAnimation,
+  animationsMentioning,
+  defaultPose,
+  freeAnimationName,
+  removeAnimation,
+  renameAnimation,
+} from '../animator/operations/animation-map';
+import { resolvedPose } from '../animator/operations/interpolate';
+import type { Animation, AnimationMap } from '../animator/types';
 import { getLocalStorageItem, setLocalStorageItem } from '../runtime/local-storage';
 import type {
   AgentPlayOptions,
@@ -49,6 +58,7 @@ import {
   parseStageDocument,
   removeStageSceneItem,
   renderStageFile,
+  stagePathFor,
   stageSceneItems,
   validateStageDocument,
 } from '../stage/document';
@@ -364,6 +374,57 @@ const Shell: React.FC = () => {
     [state.parsed, dispatch]
   );
 
+  /** Replace the animation list as one undo step, then open `name` in it. */
+  const editAnimationList = useCallback(
+    (parsed: AnimationMap, name: string) => {
+      // Report the edit first: undo restores the selection held before it.
+      dispatch({ type: 'SET_PARSED', payload: parsed, history: true });
+      dispatch({ type: 'SET_ANIMATION', payload: { animation: parsed[name] ?? null, name } });
+      setSelectedHitbubble(-1);
+    },
+    [dispatch]
+  );
+
+  const handleAddAnimation = useCallback(() => {
+    if (!state.character) return;
+    const parsed = state.parsed ?? {};
+    const pose = state.animation && resolvedPose(state.animation, state.keyframe);
+    const name = freeAnimationName(parsed, 'new-animation');
+    const hurtbubbles = pose ? [...pose] : defaultPose(state.character);
+    const animation: Animation = { keyframes: [{ duration: 1, hurtbubbles }, { duration: 1 }] };
+    editAnimationList(addAnimation(parsed, name, animation), name);
+  }, [editAnimationList, state.animation, state.character, state.keyframe, state.parsed]);
+
+  const handleDuplicateAnimation = useCallback(() => {
+    const { parsed, animation, animationName } = state;
+    if (!parsed || !animation) return;
+    const name = freeAnimationName(parsed, `${animationName}-copy`);
+    editAnimationList(addAnimation(parsed, name, structuredClone(animation), animationName), name);
+  }, [editAnimationList, state]);
+
+  const handleDeleteAnimation = useCallback(() => {
+    const { parsed, animation, animationName } = state;
+    if (!parsed || !animation) return;
+    const index = animationList.indexOf(animationName);
+    const next = animationList[index + 1] ?? animationList[index - 1] ?? '';
+    editAnimationList(removeAnimation(parsed, animationName), next);
+  }, [animationList, editAnimationList, state]);
+
+  const handleRenameAnimation = useCallback(
+    (name: string): boolean => {
+      const { parsed, animationName } = state;
+      if (!parsed || Object.hasOwn(parsed, name)) return false;
+      editAnimationList(renameAnimation(parsed, animationName, name), name);
+      return true;
+    },
+    [editAnimationList, state]
+  );
+
+  const mentionedBy = useMemo(
+    () => (state.parsed ? animationsMentioning(state.parsed, state.animationName) : []),
+    [state.parsed, state.animationName]
+  );
+
   const onAnimationChange = useCallback(() => {
     if (state.animation) {
       // Re-render with a shallow clone so identity-keyed memos recompute
@@ -421,33 +482,23 @@ const Shell: React.FC = () => {
     dispatch({ type: 'SET_STAGE_SELECTION', payload: { kind: 'stage' } });
   }, [state.stage, state.stageSelection, dispatch, onStageChange]);
 
-  const handleCreateStage = useCallback(async () => {
-    if (!confirmDiscardChanges()) return;
-    try {
-      const name = prompt('Stage name', 'New Stage')?.trim();
-      if (!name) return;
-      const suggested = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'stage'}.json`;
-      const fileName = prompt('Stage file name', suggested)?.trim();
-      if (!fileName) return;
-      const safeFileName = fileName
-        .replace(/^stages\//, '')
-        .replace(/\.jsonc?$/i, '')
-        .replace(/[^a-zA-Z0-9_-]+/g, '-');
-      const path = `stages/${safeFileName || 'stage'}.json`;
-      if (library.has(path) && !confirm(`${path} already exists. Replace it?`)) return;
-      const document = createStageDocument(name);
-      await library.save(path, renderStageFile(undefined, document));
-      clearOpenFile();
-      setMode('stage');
-      dispatch({ type: 'SET_STAGE_FILE', payload: path });
-      dispatch({ type: 'SET_STAGE', payload: document });
-      dispatch({ type: 'SET_STAGE_SELECTION', payload: { kind: 'stage' } });
-      setStageFitRequest((value) => value + 1);
-    } catch (err) {
-      console.error('stage creation failed', err);
-      alert(`Unable to create stage: ${(err as Error).message ?? err}`);
-    }
-  }, [clearOpenFile, confirmDiscardChanges, dispatch]);
+  const handleCreateStage = useCallback(
+    async (name: string): Promise<boolean> => {
+      if (!confirmDiscardChanges()) return false;
+      try {
+        const path = stagePathFor(name);
+        const document = createStageDocument(name);
+        await library.save(path, renderStageFile(undefined, document));
+        openStageFile(path);
+        return true;
+      } catch (err) {
+        console.error('stage creation failed', err);
+        alert(`Unable to create stage: ${(err as Error).message ?? err}`);
+        return false;
+      }
+    },
+    [confirmDiscardChanges, openStageFile]
+  );
 
   const onSelectBubble = useCallback(
     (i: number) => dispatch({ type: 'SET_SELECTED_BUBBLE', payload: i }),
@@ -954,10 +1005,13 @@ const Shell: React.FC = () => {
         onSelectAnimation={handleSelectAnimation}
         animationKeyframeCounts={animationKeyframeCounts}
         changedAnimations={changedAnimations}
+        onAddAnimation={handleAddAnimation}
+        onDuplicateAnimation={handleDuplicateAnimation}
+        onDeleteAnimation={handleDeleteAnimation}
         stageFiles={stageFiles}
         selectedStageFile={state.stageFile || null}
         onSelectStageFile={handleSelectStageFile}
-        onCreateStage={() => void handleCreateStage()}
+        onCreateStage={handleCreateStage}
         stageItems={stageItems}
         selectedStageItem={state.stageSelection}
         onSelectStageItem={(selection) =>
@@ -1082,6 +1136,9 @@ const Shell: React.FC = () => {
           <Inspector
             character={state.character}
             animation={state.animation}
+            animationName={state.animationName}
+            mentionedBy={mentionedBy}
+            onRenameAnimation={handleRenameAnimation}
             keyframe={state.keyframe}
             selectedBubble={state.selectedBubble}
             onSelectBubble={onSelectBubble}

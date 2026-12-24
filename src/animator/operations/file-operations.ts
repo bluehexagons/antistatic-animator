@@ -49,34 +49,47 @@ const renderCleanAnimationFile = (parsed: AnimationMap): string => {
   return reformatHurtbubbleArrays(out) + '\n';
 };
 
-/**
- * Compute a minimal set of jsonc-parser modify ops that bring
- * `originalText` (parsed structure) into agreement with `current`.
- *
- * Only diffs at the top-level animation-name granularity. That keeps
- * comments outside changed animations intact and is enough fidelity
- * for the shipped game data.
- */
-export const buildJsoncEdits = (originalText: string, current: AnimationMap): JSONC.Edit[] => {
-  const edits: JSONC.Edit[] = [];
-  const original = parseAnimationMap(originalText);
-  if (!original) return [];
+const keyNode = (text: string, name: string): JSONC.Node | undefined => {
+  const root = JSONC.parseTree(text);
+  return root?.children?.find((property) => property.children?.[0]?.value === name)?.children?.[0];
+};
 
-  const seen = new Set<string>();
-  for (const key of Object.getOwnPropertyNames(current)) {
-    seen.add(key);
-    const before = (original as Record<string, unknown>)[key];
-    const after = (current as Record<string, unknown>)[key];
-    if (canonicalize(before) !== canonicalize(after)) {
-      edits.push(...JSONC.modify(originalText, [key], after, { formattingOptions: FORMAT_OPTS }));
-    }
+/**
+ * Bring `text` into agreement with `current`, one animation at a time.
+ *
+ * Only animations that changed are rewritten, which keeps the comments
+ * everywhere else. A rename touches just the name. Each edit applies to the
+ * result of the one before, since neighbouring entries share their commas.
+ */
+const patchAnimations = (text: string, original: AnimationMap, current: AnimationMap): string => {
+  const set = (name: string, value: unknown, index?: number) => {
+    const edits = JSONC.modify(text, [name], value, {
+      formattingOptions: FORMAT_OPTS,
+      getInsertionIndex: index === undefined ? undefined : () => index,
+    });
+    text = JSONC.applyEdits(text, edits);
+  };
+  const removed = new Set(Object.keys(original).filter((name) => !Object.hasOwn(current, name)));
+  const renamed = new Set<string>();
+  for (const name of Object.keys(current)) {
+    if (Object.hasOwn(original, name)) continue;
+    const content = canonicalize(current[name]);
+    const old = [...removed].find((key) => canonicalize(original[key]) === content);
+    const node = old === undefined ? undefined : keyNode(text, old);
+    if (old === undefined || !node) continue;
+    text =
+      text.slice(0, node.offset) + JSON.stringify(name) + text.slice(node.offset + node.length);
+    removed.delete(old);
+    renamed.add(name);
   }
-  for (const key of Object.getOwnPropertyNames(original)) {
-    if (seen.has(key)) continue;
-    // Removed: write `undefined` so the key is dropped.
-    edits.push(...JSONC.modify(originalText, [key], undefined, { formattingOptions: FORMAT_OPTS }));
-  }
-  return edits;
+  for (const name of removed) set(name, undefined);
+  // The entries left are all in `current`, so its order gives each new one its place.
+  Object.keys(current).forEach((name, index) => {
+    if (renamed.has(name)) return;
+    if (!Object.hasOwn(original, name)) set(name, current[name], index);
+    else if (canonicalize(original[name]) !== canonicalize(current[name])) set(name, current[name]);
+  });
+  return text;
 };
 
 /**
@@ -88,15 +101,12 @@ export const renderAnimationFile = (
   parsed: AnimationMap
 ): string => {
   if (originalText) {
-    if (!parseAnimationMap(originalText)) {
+    const original = parseAnimationMap(originalText);
+    if (!original) {
       return renderCleanAnimationFile(parsed);
     }
-    const edits = buildJsoncEdits(originalText, parsed);
-    if (edits.length === 0) {
-      return originalText.endsWith('\n') ? originalText : `${originalText}\n`;
-    }
-    let text = JSONC.applyEdits(originalText, edits);
-    text = reformatHurtbubbleArrays(text);
+    const patched = patchAnimations(originalText, original, parsed);
+    const text = patched === originalText ? originalText : reformatHurtbubbleArrays(patched);
     return text.endsWith('\n') ? text : `${text}\n`;
   }
   // No original text — fall back to a clean stringify.

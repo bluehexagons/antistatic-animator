@@ -17,7 +17,8 @@ npm start
    to open/create a stage scene
 3. Edit hurtbubbles by dragging on the stage or nudging with WASD / arrows
    (marquee-drag to multi-select). Both move in whole units, or tenths with Alt;
-   Shift nudges by five. Step keyframes with `,` / `.`; save with
+   Shift nudges by five. Add, duplicate or delete animations under the list, and
+   rename the open one in the inspector. Step keyframes with `,` / `.`; save with
    Ctrl/Cmd+S, or enable **Live sync** for a local Antistatic checkout
 4. In stage mode, add collision, models, lights, fog, particles, and animations
    from the scene list. Drag positioned objects in the viewport and edit exact
