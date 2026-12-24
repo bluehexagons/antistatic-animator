@@ -30,8 +30,8 @@
   --good: #6fdb9b;
   --radius: 5px;
   --shadow: 0 12px 34px rgba(0, 0, 0, 0.36);
-  --font: 13px/1.4 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 12px 'Droid Sans Mono', ui-monospace, Menlo, Consolas, monospace;
+  --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Droid Sans Mono', ui-monospace, Menlo, Consolas, monospace;
 }
 
 html,
@@ -48,7 +48,7 @@ body {
   background:
     radial-gradient(circle at 82% -10%, rgba(255, 138, 61, 0.09), transparent 34rem), var(--bg-0);
   color: var(--fg);
-  font: var(--font);
+  font: 13px/1.4 var(--font);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -66,6 +66,24 @@ body {
 button,
 [role='button'] {
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Fields share one look. :where() keeps it below any class rule. */
+:where(.sidebar, .inspector, .timeline)
+  :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), select) {
+  min-width: 0;
+  padding: 3px 5px;
+  background: var(--bg-0);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font: 12px var(--font-mono);
+}
+:where(.sidebar, .inspector, .timeline) :where(input, select):focus {
+  border-color: var(--accent);
+}
+:where(input[type='checkbox'], input[type='range']) {
+  accent-color: var(--accent);
 }
 
 button:not(:disabled):active,
@@ -107,7 +125,7 @@ button:not(:disabled):active,
   gap: 0;
   min-width: 0;
   min-height: 100dvh;
-  font: var(--font);
+  font: 13px/1.4 var(--font);
   color: var(--fg);
 }
 
@@ -245,7 +263,7 @@ button:not(:disabled):active,
   border-radius: var(--radius);
   padding: 6px;
   cursor: pointer;
-  font: var(--font);
+  font: 13px/1.4 var(--font);
   font-size: 11px;
   transition:
     background 0.15s,
@@ -297,7 +315,7 @@ button:not(:disabled):active,
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--fg-mute);
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   font-size: 10px;
   letter-spacing: 0;
 }
@@ -338,13 +356,6 @@ button:not(:disabled):active,
   padding-top: 6px;
   border-top: 1px solid var(--border);
 }
-.stageObjectActions select {
-  min-width: 0;
-  background: var(--bg-2);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
 
 .list {
   flex: 1;
@@ -374,6 +385,8 @@ button:not(:disabled):active,
     transform 0.12s;
   font-size: 12px;
   line-height: 1.2;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 .listItem:hover {
   background: var(--bg-2);
@@ -389,11 +402,22 @@ button:not(:disabled):active,
 }
 .listItem .badge {
   margin-left: auto;
+  flex: none;
   font-size: 10px;
   color: var(--fg-mute);
   background: var(--bg-2);
   border-radius: 999px;
   padding: 1px 6px;
+}
+.listItem .unsavedDot {
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--warn, #f0a04b);
+}
+.listItem .unsavedDot + .badge {
+  margin-left: 0;
 }
 .listItem.active .badge {
   background: rgba(0, 0, 0, 0.25);
@@ -414,7 +438,7 @@ button:not(:disabled):active,
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 5px 8px;
-  font: var(--font);
+  font: 13px/1.4 var(--font);
   font-size: 12px;
   outline: none;
 }
@@ -514,6 +538,7 @@ button:not(:disabled):active,
   height: 100%;
   cursor: crosshair;
   touch-action: none;
+  user-select: none;
 }
 
 .stageObjectLabel,
@@ -521,7 +546,11 @@ button:not(:disabled):active,
 .stageEntranceMarker,
 .stageSpawnMarker {
   fill: var(--fg-dim);
-  font: 10px var(--font-mono);
+  font: 11px var(--font-mono);
+}
+/* Stages hold many overlapping models, so a name shows only when it is asked for. */
+.stageModel:not(.active, :hover) .stageObjectLabel {
+  display: none;
 }
 .stageObjectLabel {
   pointer-events: none;
@@ -561,7 +590,7 @@ button:not(:disabled):active,
   background: rgba(20, 23, 28, 0.78);
   padding: 3px 7px;
   border-radius: var(--radius);
-  font: 10px var(--font-mono);
+  font: 11px var(--font-mono);
   pointer-events: none;
 }
 
@@ -624,7 +653,7 @@ button:not(:disabled):active,
   width: 100%;
   border: 0;
   text-align: left;
-  font: var(--font);
+  font: 13px/1.4 var(--font);
 }
 .sectionHeader:hover {
   color: var(--fg);
@@ -666,7 +695,7 @@ button:not(:disabled):active,
 }
 .stageVectorRow > label {
   color: var(--fg-mute);
-  font: 10px var(--font-mono);
+  font: 11px var(--font-mono);
 }
 .stageVectorRow > div {
   display: grid;
@@ -675,15 +704,10 @@ button:not(:disabled):active,
   gap: 3px;
 }
 .stageVectorRow input,
-.stageKeyframe input {
-  min-width: 0;
+.stageKeyframe input,
+.stagePointRow input:not([type='checkbox']),
+.stageBoundsGrid input {
   width: 100%;
-  background: var(--bg-0);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  padding: 3px 4px;
-  font: var(--font-mono);
 }
 
 .stageFlagGrid {
@@ -691,8 +715,16 @@ button:not(:disabled):active,
   grid-template-columns: 1fr 1fr;
   gap: 3px 8px;
   margin: 8px 0;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--fg-dim);
+}
+.stageFlagGrid label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.stageFlagGrid input {
+  margin: 0;
 }
 
 .stageInteractions {
@@ -742,7 +774,7 @@ button:not(:disabled):active,
 
 .propRow {
   display: grid;
-  grid-template-columns: minmax(80px, 1fr) minmax(0, 1.4fr) auto;
+  grid-template-columns: minmax(80px, 1fr) minmax(0, 1.4fr) 22px;
   gap: 6px;
   align-items: center;
   min-height: 26px;
@@ -757,13 +789,15 @@ button:not(:disabled):active,
 }
 .propRow .input,
 .propRow input,
-.propRow select {
+.propRow select,
+.propAdd input,
+.propAdd select {
   background: var(--bg-2);
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: 3px;
   padding: 3px 6px;
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   outline: none;
   min-width: 0;
   width: 100%;
@@ -771,14 +805,17 @@ button:not(:disabled):active,
 }
 .propRow .input:focus,
 .propRow input:focus,
-.propRow select:focus {
+.propRow select:focus,
+.propAdd input:focus,
+.propAdd select:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .propRow .input[contenteditable='true'] {
   cursor: text;
 }
-.propRow button.propBtn {
+.propRow button.propBtn,
+.propAdd button.propBtn {
   width: 22px;
   height: 22px;
   background: transparent;
@@ -797,7 +834,8 @@ button:not(:disabled):active,
     color 0.12s,
     transform 0.12s;
 }
-.propRow button.propBtn:hover {
+.propRow button.propBtn:hover,
+.propAdd button.propBtn:hover {
   background: var(--bg-3);
   color: var(--hit);
 }
@@ -811,10 +849,10 @@ button:not(:disabled):active,
   padding-top: 8px;
   border-top: 1px dashed var(--border);
 }
-.propAdd .propBtn {
+.propAdd button.propBtn {
   color: var(--accent);
 }
-.propAdd .propBtn:hover {
+.propAdd button.propBtn:hover {
   background: var(--accent-soft);
   color: var(--fg);
 }
@@ -899,7 +937,7 @@ button:not(:disabled):active,
 /* State-aware bubble row variant: adds bone-name col + uses select for state */
 .bubbleHeaderState,
 .bubbleRowState {
-  grid-template-columns: 22px minmax(40px, 1fr) repeat(3, minmax(0, 1fr)) minmax(80px, 1.4fr) auto;
+  grid-template-columns: 22px minmax(40px, 1fr) repeat(3, minmax(0, 1fr)) minmax(90px, 1.5fr) auto;
 }
 .bubbleRow .boneName {
   font-family: var(--font-mono);
@@ -944,7 +982,7 @@ button:not(:disabled):active,
   color: var(--fg);
   font-family: var(--font-mono);
   font-size: 10px;
-  padding: 1px 4px;
+  padding: 1px 2px;
   border-radius: 3px;
   outline: none;
   min-width: 0;
@@ -969,7 +1007,7 @@ button:not(:disabled):active,
   border: 1px solid var(--border);
   border-radius: 3px;
   padding: 3px 7px;
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   font-size: 10px;
   cursor: pointer;
   transition:
@@ -1175,7 +1213,7 @@ button:not(:disabled):active,
   color: var(--fg);
   border-radius: 3px;
   padding: 2px 4px;
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   font-size: 11px;
   min-width: 0;
   outline: none;
@@ -1227,7 +1265,7 @@ button:not(:disabled):active,
   color: var(--fg);
   border-radius: 3px;
   padding: 2px 4px;
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   font-size: 11px;
   min-width: 0;
   outline: none;
@@ -1326,7 +1364,7 @@ button:not(:disabled):active,
   align-items: center;
   gap: 5px;
   color: var(--fg-mute);
-  font: 10px var(--font-mono);
+  font: 11px var(--font-mono);
 }
 .stageFrameField input {
   width: 62px;
@@ -1344,13 +1382,13 @@ button:not(:disabled):active,
 .stagePointRow > span {
   width: 22px;
   color: var(--fg-mute);
-  font: 10px var(--font-mono);
+  font: 11px var(--font-mono);
   align-self: center;
 }
 .stagePointRow label,
 .stageBoundsGrid label {
   color: var(--fg-mute);
-  font: 9px var(--font-mono);
+  font: 11px var(--font-mono);
 }
 .stagePointRow label:not(.stagePointFace) {
   flex: 1;
@@ -1364,7 +1402,7 @@ button:not(:disabled):active,
 }
 .stageBoundsGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
 }
 .stageBoundsActions {
@@ -1394,11 +1432,6 @@ button:not(:disabled):active,
 }
 .stageTrackHeader select {
   flex: 1;
-  background: var(--bg-0);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  font: var(--font-mono);
 }
 .stageKeyframes {
   display: flex;
@@ -1413,7 +1446,7 @@ button:not(:disabled):active,
 .stageKeyframe label {
   width: 58px;
   color: var(--fg-mute);
-  font: 9px var(--font-mono);
+  font: 11px var(--font-mono);
 }
 
 .timelineHeader {
@@ -1499,12 +1532,15 @@ button:not(:disabled):active,
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 3px 6px;
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   outline: none;
   cursor: pointer;
 }
 .loopSelect:focus {
   border-color: var(--accent);
+}
+.frameCounter {
+  white-space: nowrap;
 }
 .frameCounter .label {
   color: var(--fg-mute);
@@ -1582,6 +1618,7 @@ button:not(:disabled):active,
 }
 .kfThumb .kfBadges {
   position: absolute;
+  z-index: 1;
   top: 4px;
   left: 4px;
   display: flex;
@@ -1748,7 +1785,7 @@ button:not(:disabled):active,
   }
 
   .propRow {
-    grid-template-columns: minmax(64px, 0.85fr) minmax(0, 1.25fr) auto;
+    grid-template-columns: minmax(64px, 0.85fr) minmax(0, 1.25fr) 22px;
   }
 
   .propAdd {
@@ -1793,7 +1830,7 @@ button.btn {
   color: var(--fg);
   padding: 5px 12px;
   border-radius: var(--radius);
-  font: var(--font);
+  font: 13px/1.4 var(--font);
   font-size: 12px;
   cursor: pointer;
   transition:
@@ -1975,7 +2012,7 @@ button.btn.ghost:hover {
     border-color 0.12s,
     box-shadow 0.12s,
     transform 0.12s;
-  font: var(--font);
+  font: 13px/1.4 var(--font);
 }
 .sourceOption:hover:not(:disabled) {
   background: var(--bg-3);
@@ -2032,7 +2069,7 @@ button.btn.ghost:hover {
   background: transparent;
   text-align: left;
   cursor: pointer;
-  font: var(--font);
+  font: 13px/1.4 var(--font);
 }
 
 .exampleOption:hover,
@@ -2141,7 +2178,7 @@ button.btn.ghost:hover {
   background: var(--bg-0);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   font-size: 10px;
 }
 
@@ -2188,7 +2225,7 @@ button.btn.ghost:hover {
 .gamePanelStatus {
   margin-top: 10px;
   color: var(--good);
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   font-size: 10px;
   overflow-wrap: anywhere;
 }
@@ -2219,7 +2256,7 @@ button.btn.ghost:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--fg);
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   font-size: 11px;
 }
 
@@ -2289,7 +2326,7 @@ button.btn.ghost:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--fg);
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   font-size: 11px;
 }
 
@@ -2360,7 +2397,7 @@ button.btn.ghost:hover {
   max-width: 130px;
   overflow: hidden;
   color: var(--fg);
-  font: 10px var(--font-mono);
+  font: 11px var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2387,7 +2424,7 @@ button.btn.ghost:hover {
   overflow: hidden;
   margin-top: 2px;
   color: var(--fg);
-  font: 10px var(--font-mono);
+  font: 11px var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2425,7 +2462,7 @@ button.btn.ghost:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--fg);
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   font-size: 11px;
 }
 
@@ -2462,7 +2499,7 @@ button.btn.ghost:hover {
   overflow: hidden;
   margin-top: 3px;
   color: var(--fg);
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2495,7 +2532,7 @@ button.btn.ghost:hover {
   background: #0f0b0a;
   border: 1px solid var(--border);
   color: #ffd0ad;
-  font: var(--font-mono);
+  font: 12px var(--font-mono);
   font-size: 10px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -2592,6 +2629,14 @@ button.btn.ghost:hover {
 
   .timeline {
     border-left: 1px solid var(--border);
+  }
+}
+
+/* The page scrolls in this layout, so a long animation list would stretch the
+ * rows it spans and push the viewport out of sight. Scroll it in place. */
+@media (min-width: 701px) and (max-width: 900px) {
+  .sidebar {
+    contain: size;
   }
 }
 
@@ -2808,14 +2853,6 @@ button.btn.ghost:hover {
 .stageViewerLegend {
   max-width: calc(100% - 20px);
 }
-.stageTimeline .timelineHeader > select {
-  background: var(--bg-0);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  padding: 3px 4px;
-  font: var(--font-mono);
-}
 .stageCustomTrack {
   display: flex;
   flex: 1 1 100%;
@@ -2824,12 +2861,5 @@ button.btn.ghost:hover {
 }
 .stageCustomTrack input,
 .stageCustomTrack select {
-  min-width: 0;
   flex: 1 1 90px;
-  background: var(--bg-0);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  padding: 3px 4px;
-  font: var(--font-mono);
 }
