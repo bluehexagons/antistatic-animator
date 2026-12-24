@@ -319,6 +319,41 @@ describe('stage viewport', () => {
   });
 });
 
+describe('game tools', () => {
+  afterEach(() => {
+    delete (window as Partial<Window>).electronAPI;
+    delete (window as Partial<Window>).nodeAPI;
+  });
+
+  it('keeps a running session in reach when a setup step fails', async () => {
+    const stopAntistaticAgentPlay = vi.fn(async () => {});
+    Object.assign(window, {
+      nodeAPI: {},
+      electronAPI: {
+        startAntistaticAgentPlay: async () => ({ type: 'ready', observation: { scene: 'main' } }),
+        requestAntistaticAgentPlay: async ({ command }: { command: string }) => ({
+          type: 'response',
+          command,
+          ok: false,
+          error: { message: 'Unknown character' },
+        }),
+        onAntistaticGameExit: () => () => {},
+        stopAntistaticAgentPlay,
+      },
+    });
+    await act(async () => root.render(<App />));
+    await click('Game tools');
+    const versus = [
+      ...host.querySelectorAll<HTMLInputElement>('.gamePanel [type="checkbox"]'),
+    ].find((box) => box.parentElement?.textContent?.includes('CPU versus'))!;
+    await act(async () => versus.click());
+    await click('Start headless session');
+    expect(host.querySelector('.gamePanelError')?.textContent).toBe('Unknown character');
+    await click('Stop session');
+    expect(stopAntistaticAgentPlay).toHaveBeenCalledOnce();
+  });
+});
+
 describe('open documents', () => {
   it('saves both editors, whichever one is showing', async () => {
     // The example workspace opens a character and a stage together.

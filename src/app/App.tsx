@@ -701,6 +701,14 @@ const Shell: React.FC = () => {
     }
   }, []);
 
+  /** Send one request, showing its response. A refused request throws `failure` or the reason. */
+  const requestAgentPlay = useCallback(async (request: AgentPlayRequest, failure: string) => {
+    const response = await window.electronAPI.requestAntistaticAgentPlay(request);
+    setAgentResponse(response);
+    if (!response.ok) throw new Error(response.error?.message ?? failure);
+    return response;
+  }, []);
+
   const handleStartAgentPlay = useCallback(
     async (options: Omit<AgentPlayOptions, 'rootDir'>) => {
       if (!gameRoot || !gameAvailable) return;
@@ -708,48 +716,42 @@ const Shell: React.FC = () => {
       setGameError(null);
       setAgentResponse(null);
       try {
-        const ready = await window.electronAPI.startAntistaticAgentPlay({
-          ...options,
-          rootDir: gameRoot,
-        });
-        setAgentReady(ready);
+        // Once this resolves the session runs until it is stopped, even if a later step fails.
+        setAgentReady(
+          await window.electronAPI.startAntistaticAgentPlay({ ...options, rootDir: gameRoot })
+        );
         if (options.character) {
-          const response = await window.electronAPI.requestAntistaticAgentPlay({
-            command: 'add-controller',
-            port: 0,
-            character: options.character,
-          });
-          setAgentResponse(response);
+          await requestAgentPlay(
+            { command: 'add-controller', port: 0, character: options.character },
+            `Unable to add ${options.character}`
+          );
         }
         if (options.autoStartBattle) {
-          const selection = await window.electronAPI.requestAntistaticAgentPlay({
-            command: 'input-timeline',
-            port: 0,
-            events: [
-              { frame: 0, input: { start: 1 } },
-              { frame: 65, input: {} },
-              { frame: 90, input: { start: 1 } },
-              { frame: 155, input: {} },
-            ],
-          });
-          setAgentResponse(selection);
-          if (!selection.ok)
-            throw new Error(selection.error?.message ?? 'Unable to enter the versus battle flow');
-          const battle = await window.electronAPI.requestAntistaticAgentPlay({
-            command: 'wait',
-            maxFrames: 600,
-            until: { scene: 'battle', playerCount: 2 },
-          });
-          setAgentResponse(battle);
+          await requestAgentPlay(
+            {
+              command: 'input-timeline',
+              port: 0,
+              events: [
+                { frame: 0, input: { start: 1 } },
+                { frame: 65, input: {} },
+                { frame: 90, input: { start: 1 } },
+                { frame: 155, input: {} },
+              ],
+            },
+            'Unable to enter the versus battle flow'
+          );
+          await requestAgentPlay(
+            { command: 'wait', maxFrames: 600, until: { scene: 'battle', playerCount: 2 } },
+            'The battle did not start'
+          );
         }
       } catch (err) {
-        setAgentReady(null);
         setGameError((err as Error).message ?? String(err));
       } finally {
         setGameBusy(false);
       }
     },
-    [gameAvailable, gameRoot]
+    [gameAvailable, gameRoot, requestAgentPlay]
   );
 
   const handleAgentRequest = useCallback(async (request: AgentPlayRequest) => {
@@ -766,45 +768,40 @@ const Shell: React.FC = () => {
     }
   }, []);
 
-  const handleCaptureBatch = useCallback(async (frames: number[]): Promise<string | null> => {
-    setGameBusy(true);
-    setGameError(null);
-    try {
-      let response = await window.electronAPI.requestAntistaticAgentPlay({ command: 'observe' });
-      setAgentResponse(response);
-      if (!response.ok) throw new Error(response.error?.message ?? 'Unable to observe the game');
-      let currentFrame = response.observation?.frame ?? 0;
-      let lastPath: string | null = null;
-      for (const frame of frames) {
-        if (frame < currentFrame) continue;
-        if (frame > currentFrame) {
-          response = await window.electronAPI.requestAntistaticAgentPlay({
-            command: 'step',
-            frames: frame - currentFrame,
-          });
-          setAgentResponse(response);
-          if (!response.ok)
-            throw new Error(response.error?.message ?? `Unable to reach frame ${frame}`);
-          currentFrame = response.observation?.frame ?? frame;
+  const handleCaptureBatch = useCallback(
+    async (frames: number[]): Promise<string | null> => {
+      setGameBusy(true);
+      setGameError(null);
+      try {
+        const start = await requestAgentPlay({ command: 'observe' }, 'Unable to observe the game');
+        let currentFrame = start.observation?.frame ?? 0;
+        let lastPath: string | null = null;
+        for (const frame of frames) {
+          if (frame < currentFrame) continue;
+          if (frame > currentFrame) {
+            const step = await requestAgentPlay(
+              { command: 'step', frames: frame - currentFrame },
+              `Unable to reach frame ${frame}`
+            );
+            currentFrame = step.observation?.frame ?? frame;
+          }
+          const capture = await requestAgentPlay(
+            { command: 'screenshot', name: `animator-frame-${String(frame).padStart(6, '0')}` },
+            `Unable to capture frame ${frame}`
+          );
+          const result = capture.result as { path?: unknown } | undefined;
+          if (typeof result?.path === 'string') lastPath = result.path;
         }
-        response = await window.electronAPI.requestAntistaticAgentPlay({
-          command: 'screenshot',
-          name: `animator-frame-${String(frame).padStart(6, '0')}`,
-        });
-        setAgentResponse(response);
-        if (!response.ok)
-          throw new Error(response.error?.message ?? `Unable to capture frame ${frame}`);
-        const result = response.result as { path?: unknown } | undefined;
-        if (typeof result?.path === 'string') lastPath = result.path;
+        return lastPath;
+      } catch (err) {
+        setGameError((err as Error).message ?? String(err));
+        return null;
+      } finally {
+        setGameBusy(false);
       }
-      return lastPath;
-    } catch (err) {
-      setGameError((err as Error).message ?? String(err));
-      return null;
-    } finally {
-      setGameBusy(false);
-    }
-  }, []);
+    },
+    [requestAgentPlay]
+  );
 
   const handleStopAgentPlay = useCallback(async () => {
     setGameBusy(true);
