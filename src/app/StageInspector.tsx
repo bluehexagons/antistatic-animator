@@ -16,6 +16,9 @@ import type {
 } from '../stage/types';
 import type { StageIssue } from '../stage/document';
 import { renameStageSceneItem } from '../stage/document';
+import { resolveBlastBounds } from '../stage/blast';
+import { stageUnits } from '../stage/view';
+import { tidy } from './keyboard';
 import {
   BloomControls,
   MaterialEmissionControls,
@@ -189,6 +192,19 @@ const BlastBoundsEditor: React.FC<{ stage: StageDocument; onChange: () => void }
     ['right', 'blastRight'],
     ['bottom', 'blastBottom'],
   ] as const;
+  const [unitX, unitY] = stageUnits(stage);
+  const resolved = resolveBlastBounds(stage);
+  const inGame =
+    resolved &&
+    fields
+      .map(([label, key]) => {
+        const value = tidy(
+          resolved[label] / (label === 'left' || label === 'right' ? unitX : unitY)
+        );
+        return value === stage[key] ? '' : `${label} ${value}`;
+      })
+      .filter(Boolean)
+      .join(', ');
   return (
     <Section title="Blast bounds">
       <div className="stageBoundsGrid">
@@ -210,6 +226,11 @@ const BlastBoundsEditor: React.FC<{ stage: StageDocument; onChange: () => void }
           </label>
         ))}
       </div>
+      {inGame && (
+        <div className="stageHint">
+          Collision marked blastZone widens these. The game uses {inGame}.
+        </div>
+      )}
       <div className="stageBoundsActions">
         <button
           className="btn ghost"

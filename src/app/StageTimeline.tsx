@@ -16,6 +16,7 @@ import type {
 import { isStageRotationTrack, isStageMaterialTrack } from '../stage/types';
 import { EMISSION_MAX, stageAuthoredEmission, stageMaterialSlots } from '../stage/emission';
 import { NumberInput } from './NumberInput';
+import { stagePointToWorld } from '../stage/view';
 import { tidy } from './keyboard';
 
 interface StageTimelineProps {
@@ -40,11 +41,9 @@ const initialPosition = (
       ]),
     ];
   }
-  return [
-    ...(stage.scene.collision?.find((collision) => collision.id.trim() === id.trim())?.from ?? [
-      0, 0,
-    ]),
-  ];
+  // Collision tracks use world units, unlike the segment itself.
+  const from = stage.scene.collision?.find((item) => item.id.trim() === id.trim())?.from;
+  return stagePointToWorld(stage, from ?? [0, 0]);
 };
 
 type Target = StageAnimationTrack['target'];

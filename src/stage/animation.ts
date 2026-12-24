@@ -8,10 +8,10 @@ import type {
 } from './types';
 import { isStageRotationTrack, isStageMaterialTrack } from './types';
 import { stageAuthoredEmission } from './emission';
-import { stageModelDisplayPosition } from './view';
+import { modelPositionToWorld, stagePointToWorld } from './view';
 
 export interface StageAnimationPreview {
-  /** Positions converted into the stage viewer's authored collision coordinate space. */
+  /** Model and collision positions are in world units, with Y pointing down. */
   models: Map<string, Vec3>;
   collision: Map<string, { from: Vec2; to: Vec2 }>;
   rotations: Map<string, number>;
@@ -134,7 +134,7 @@ export const evaluateStageAnimation = (
         (model) => model.id.trim() === collision.model?.trim()
       );
       if (model) {
-        const source = stageModelDisplayPosition(stage, model.position ?? [0, 0, 0]);
+        const source = modelPositionToWorld(model.position ?? [0, 0, 0]);
         const moved = point([source[0], source[1]]);
         preview.models.set(model.id, [...moved, source[2]]);
         preview.rotations.set(model.id, angle);
@@ -146,7 +146,7 @@ export const evaluateStageAnimation = (
     if (track.target.kind === 'model') {
       const model = stage.scene.models?.find((item) => item.id.trim() === track.target.id.trim());
       if (model && position.length === 3) {
-        preview.models.set(model.id, stageModelDisplayPosition(stage, position as Vec3));
+        preview.models.set(model.id, modelPositionToWorld(position as Vec3));
       }
       continue;
     }
@@ -154,17 +154,23 @@ export const evaluateStageAnimation = (
       (item) => item.id.trim() === track.target.id.trim()
     );
     if (!collision || position.length !== 2) continue;
+    // The game reads these keyframes in world units, even on a scaled stage.
     const from = position as Vec2;
-    const offset: Vec2 = [collision.to[0] - collision.from[0], collision.to[1] - collision.from[1]];
+    const start = stagePointToWorld(stage, collision.from);
+    const end = stagePointToWorld(stage, collision.to);
     preview.collision.set(collision.id, {
       from,
-      to: [from[0] + offset[0], from[1] + offset[1]],
+      to: [from[0] + end[0] - start[0], from[1] + end[1] - start[1]],
     });
     const model = stage.scene.models?.find((item) => item.id.trim() === collision.model?.trim());
     if (model) {
-      // Antistatic keeps a collision's visual model attached to the segment
-      // while it moves, rather than requiring a second model track.
-      preview.models.set(model.id, [from[0] + offset[0] * 0.5, from[1] + 2, 0]);
+      // A linked model moves with its segment, so it needs no track of its own.
+      const rest = modelPositionToWorld(model.position ?? [0, 0, 0]);
+      preview.models.set(model.id, [
+        from[0] + rest[0] - start[0],
+        from[1] + rest[1] - start[1],
+        rest[2],
+      ]);
     }
   }
   return preview;

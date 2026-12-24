@@ -28,7 +28,9 @@ downloads the edited file. Upload that download again for the reopen check.
   them nor rebuilds the bake. The game rejects a stale fingerprint after edits
   to bake inputs; rerun its bake tool before accepting the lighting result.
 - Open **Scales** and confirm its blast rectangle renders with no ordering
-  issue. This covers positive `scaleY`; Ruins covers negative `scaleY`.
+  issue. This covers positive `scaleY`; Ruins covers negative `scaleY`. Open
+  **Boombox** and confirm it is the right way up, with its lights under the
+  platforms and the right-hand platform drawn dashed.
 - Select `animation-0` on **Eroded** and **Crossing**. Scrub, play, pause, loop,
   and ping-pong preview while confirming the segment keeps its dimensions.
 - For a collision with a linked `model`, preview its animation and confirm the

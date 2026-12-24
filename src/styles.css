@@ -548,6 +548,25 @@ button:not(:disabled):active,
   fill: var(--fg-dim);
   font: 11px var(--font-mono);
 }
+.stageHint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--fg-mute);
+}
+.stageBlast {
+  fill: none;
+  stroke: var(--hit);
+  stroke-opacity: 0.5;
+  stroke-dasharray: 8 5;
+}
+/* The copy the game adds on the other side of a symmetric stage. */
+.stageMirror {
+  stroke: var(--fg);
+  stroke-width: 3;
+  stroke-opacity: 0.35;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}
 /* Stages hold many overlapping models, so a name shows only when it is asked for. */
 .stageModel:not(.active, :hover) .stageObjectLabel {
   display: none;
@@ -558,6 +577,8 @@ button:not(:disabled):active,
 .stageAnchorMarker,
 .stageEntranceMarker,
 .stageSpawnMarker {
+  text-anchor: middle;
+  dominant-baseline: central;
   cursor: move;
   pointer-events: all;
 }

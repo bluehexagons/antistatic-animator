@@ -7,13 +7,17 @@ import {
   stageSourceTransform,
 } from '../stage/emission';
 import { useWheelZoom } from './camera';
+import { authoredBlastBounds, resolveBlastBounds } from '../stage/blast';
 import { FINE_STEP, snapTo, tidy } from './keyboard';
 import { evaluateStageAnimation } from '../stage/animation';
 import {
   cameraForStageBounds,
-  stageAuthoringBounds,
-  stageModelDisplayHalfExtents,
-  stageModelDisplayPosition,
+  mirroredCollision,
+  modelHalfExtents,
+  modelPositionToWorld,
+  stagePointToWorld,
+  stageUnits,
+  stageWorldBounds,
 } from '../stage/view';
 import type { StageAnimation, StageDocument, StageSelection, Vec2, Vec3 } from '../stage/types';
 
@@ -101,7 +105,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
     if (size.w <= 0 || size.h <= 0) return;
     if (lastFitRef.current === fitRequest) return;
     lastFitRef.current = fitRequest;
-    onCameraChange(cameraForStageBounds(stageAuthoringBounds(stage), size.w, size.h));
+    onCameraChange(cameraForStageBounds(stageWorldBounds(stage), size.w, size.h));
   }, [fitRequest, onCameraChange, size.h, size.w, stage]);
 
   const originX = size.w * (0.5 + camera.x * 0.5);
@@ -158,6 +162,13 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
     }
   };
 
+  /** World distance of one authored unit on each axis, for the values a drag edits. */
+  const dragUnits = (target: StageSelection, handle: DragHandle): Vec2 => {
+    if (target.kind === 'stage' || target.kind === 'collision') return stageUnits(stage);
+    return target.kind === 'model' && handle === 'move' ? [1, -1] : [1, 1];
+  };
+
+  /** Apply a drag of `dx`, `dy` authored units. */
   const moveSelection = (
     target: StageSelection,
     positions: Vec2[] | Vec3[],
@@ -212,18 +223,11 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
         const item = stage.scene.models?.find((value) => value.id === target.id);
         if (item && handle === 'model-size') {
           item.size = [
-            Math.max(0, tidy(values[0] + dx * Math.abs(stage.scaleX ?? 1))),
-            Math.max(0, tidy(values[1] + dy * Math.abs(stage.scaleY ?? 1))),
+            Math.max(0, tidy(values[0] + dx)),
+            Math.max(0, tidy(values[1] + dy)),
             values[2],
           ];
-        } else if (item && positions[0]) {
-          const position = positions[0] as Vec3;
-          item.position = [
-            tidy(position[0] + dx * (stage.scaleX ?? 1)),
-            tidy(position[1] - dy * (stage.scaleY ?? 1)),
-            position[2],
-          ];
-        }
+        } else if (item && positions[0]) item.position = move3(positions[0] as Vec3);
         break;
       }
       case 'pointLight': {
@@ -244,11 +248,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
             const c = Math.cos(angle),
               s = Math.sin(angle);
             item.emissionSource.localPosition = transform
-              .inverse([
-                start[0] + (c * dx + s * dy) * (stage.scaleX || 1),
-                start[1] + (-s * dx + c * dy) * (stage.scaleY || 1),
-                start[2],
-              ])
+              .inverse([start[0] + c * dx + s * dy, start[1] - s * dx + c * dy, start[2]])
               .map(tidy) as Vec3;
           }
         } else if (item && handle === 'light-range')
@@ -335,19 +335,14 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
     } else if (drag.mode === 'object' && drag.selection && drag.positions) {
       const current = worldAt(event.clientX, event.clientY);
       const step = event.altKey ? FINE_STEP : 1;
-      const dx = snapTo(current.x - drag.startX, step);
-      const dy = snapTo(current.y - drag.startY, step);
+      const handle = drag.handle ?? 'move';
+      const [unitX, unitY] = dragUnits(drag.selection, handle);
+      const dx = snapTo((current.x - drag.startX) / unitX, step);
+      const dy = snapTo((current.y - drag.startY) / unitY, step);
       const [lastX, lastY] = drag.moved ?? [0, 0];
       if (dx === lastX && dy === lastY) return;
       drag.moved = [dx, dy];
-      moveSelection(
-        drag.selection,
-        drag.positions,
-        dx,
-        dy,
-        drag.handle ?? 'move',
-        drag.values ?? []
-      );
+      moveSelection(drag.selection, drag.positions, dx, dy, handle, drag.values ?? []);
       onChange();
     }
   };
@@ -360,11 +355,12 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
 
   useWheelZoom(svgRef, camera, onCameraChange, ZOOM_LIMITS);
 
-  const blastComplete =
-    stage.blastLeft !== undefined &&
-    stage.blastTop !== undefined &&
-    stage.blastRight !== undefined &&
-    stage.blastBottom !== undefined;
+  const blast = resolveBlastBounds(stage);
+  const authoredBlast = authoredBlastBounds(stage);
+  const at = (point: Vec2) => {
+    const [x, y] = stagePointToWorld(stage, point);
+    return { x: toX(x), y: toY(y) };
+  };
 
   return (
     <div className="stageCanvas" ref={containerRef}>
@@ -397,66 +393,46 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
         {showGrid && <rect width="100%" height="100%" fill="url(#stage-grid)" />}
         <line x1={0} y1={originY} x2={size.w} y2={originY} stroke="rgba(255,255,255,.16)" />
         <line x1={originX} y1={0} x2={originX} y2={size.h} stroke="rgba(255,255,255,.16)" />
-        {blastComplete && (
+        {blast && (
+          <rect
+            className="stageBlast"
+            x={toX(blast.left)}
+            y={toY(blast.top)}
+            width={Math.max(0, blast.right - blast.left) * camera.scale}
+            height={Math.max(0, blast.bottom - blast.top) * camera.scale}
+          />
+        )}
+        {authoredBlast && selection.kind === 'stage' && (
           <g>
-            <rect
-              x={toX(stage.blastLeft!)}
-              y={toY(Math.min(stage.blastTop!, stage.blastBottom!))}
-              width={Math.abs(stage.blastRight! - stage.blastLeft!) * camera.scale}
-              height={Math.abs(stage.blastBottom! - stage.blastTop!) * camera.scale}
-              fill="none"
-              stroke="var(--hit)"
-              strokeOpacity="0.5"
-              strokeDasharray="8 5"
-            />
-            {selection.kind === 'stage' && (
-              <>
-                {[
-                  {
-                    handle: 'blast-left' as const,
-                    x: stage.blastLeft!,
-                    y: (stage.blastTop! + stage.blastBottom!) / 2,
-                    value: stage.blastLeft!,
-                  },
-                  {
-                    handle: 'blast-top' as const,
-                    x: (stage.blastLeft! + stage.blastRight!) / 2,
-                    y: stage.blastTop!,
-                    value: stage.blastTop!,
-                  },
-                  {
-                    handle: 'blast-right' as const,
-                    x: stage.blastRight!,
-                    y: (stage.blastTop! + stage.blastBottom!) / 2,
-                    value: stage.blastRight!,
-                  },
-                  {
-                    handle: 'blast-bottom' as const,
-                    x: (stage.blastLeft! + stage.blastRight!) / 2,
-                    y: stage.blastBottom!,
-                    value: stage.blastBottom!,
-                  },
-                ].map((bound) => (
-                  <circle
-                    key={bound.handle}
-                    cx={toX(bound.x)}
-                    cy={toY(bound.y)}
-                    r={6}
-                    className="stageResizeHandle"
-                    onPointerDown={(event) =>
-                      beginObjectDrag(event, { kind: 'stage' }, bound.handle, [bound.value])
-                    }
-                  />
-                ))}
-              </>
-            )}
+            {(
+              [
+                ['left', stage.blastLeft!],
+                ['top', stage.blastTop!],
+                ['right', stage.blastRight!],
+                ['bottom', stage.blastBottom!],
+              ] as const
+            ).map(([side, value]) => {
+              const { left, top, right, bottom } = authoredBlast;
+              const vertical = side === 'left' || side === 'right';
+              return (
+                <circle
+                  key={side}
+                  cx={toX(vertical ? authoredBlast[side] : (left + right) / 2)}
+                  cy={toY(vertical ? (top + bottom) / 2 : authoredBlast[side])}
+                  r={6}
+                  className="stageResizeHandle"
+                  onPointerDown={(event) =>
+                    beginObjectDrag(event, { kind: 'stage' }, `blast-${side}`, [value])
+                  }
+                />
+              );
+            })}
           </g>
         )}
         {(stage.scene.models ?? []).map((model) => {
           const position =
-            preview.models.get(model.id) ??
-            stageModelDisplayPosition(stage, model.position ?? [0, 0, 0]);
-          const dimensions = stageModelDisplayHalfExtents(stage, model);
+            preview.models.get(model.id) ?? modelPositionToWorld(model.position ?? [0, 0, 0]);
+          const dimensions = modelHalfExtents(model);
           const active = selected(selection, 'model', model.id);
           const emissions = (
             stageMaterialSlots(stage, model).length ? stageMaterialSlots(stage, model) : ['']
@@ -536,8 +512,10 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
         })}
         {(stage.scene.collision ?? []).map((collision) => {
           const previewCollision = preview.collision.get(collision.id);
-          const from = previewCollision?.from ?? collision.from;
-          const to = previewCollision?.to ?? collision.to;
+          const from = previewCollision?.from ?? stagePointToWorld(stage, collision.from);
+          const to = previewCollision?.to ?? stagePointToWorld(stage, collision.to);
+          const mirrored = mirroredCollision(stage, collision);
+          const [mirrorFrom, mirrorTo] = mirrored ? [at(mirrored.from), at(mirrored.to)] : [];
           const active = selected(selection, 'collision', collision.id);
           return (
             <g
@@ -547,6 +525,15 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
                 beginObjectDrag(event, { kind: 'collision', id: collision.id })
               }
             >
+              {mirrorFrom && mirrorTo && (
+                <line
+                  className="stageMirror"
+                  x1={mirrorFrom.x}
+                  y1={mirrorFrom.y}
+                  x2={mirrorTo.x}
+                  y2={mirrorTo.y}
+                />
+              )}
               <line
                 x1={toX(from[0])}
                 y1={toY(from[1])}
@@ -674,13 +661,13 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
             source && stage.scene.models?.find((item) => item.id.trim() === source.model.trim());
           const transform = model && stageSourceTransform(model);
           const world = transform?.forward(source?.localPosition ?? [0, 0, 0]);
-          const base = model && stageModelDisplayPosition(stage, model.position ?? [0, 0, 0]);
+          const base = model && modelPositionToWorld(model.position ?? [0, 0, 0]);
           const animated = model && preview.models.get(model.id);
           const angle = (model && preview.rotations.get(model.id)) ?? 0;
           const c = Math.cos(angle),
             s = Math.sin(angle);
-          const dx = world && base ? world[0] / (stage.scaleX || 1) - base[0] : 0;
-          const dy = world && base ? world[1] / (stage.scaleY || 1) - base[1] : 0;
+          const dx = world && base ? world[0] - base[0] : 0;
+          const dy = world && base ? world[1] - base[1] : 0;
           const position = source
             ? world && base
               ? [
@@ -776,8 +763,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
         {stage.anchors.map((anchor, index) => (
           <text
             key={`anchor-${index}`}
-            x={toX(anchor.x)}
-            y={toY(anchor.y)}
+            {...at([anchor.x, anchor.y])}
             className="stageAnchorMarker"
             pointerEvents="all"
             onPointerDown={(event) =>
@@ -794,8 +780,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
         {stage.entrances.map((entrance, index) => (
           <text
             key={`entrance-${index}`}
-            x={toX(entrance.x)}
-            y={toY(entrance.y)}
+            {...at([entrance.x, entrance.y])}
             className="stageEntranceMarker"
             pointerEvents="all"
             onPointerDown={(event) =>
@@ -812,8 +797,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
         {stage.spawns.map((spawn, index) => (
           <text
             key={`spawn-${index}`}
-            x={toX(spawn.x)}
-            y={toY(spawn.y)}
+            {...at([spawn.x, spawn.y])}
             className="stageSpawnMarker"
             pointerEvents="all"
             onPointerDown={(event) =>

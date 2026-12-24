@@ -4,7 +4,7 @@ import { isCharacterDataFile } from '../app/file-names';
 import { lintAnimation } from '../animator/lint';
 import { parseAnimationDocument, parseCharacterDocument } from '../animator/parsing';
 import { parseStageDocument } from '../stage/document';
-import { stageModelDisplayHalfExtents, stageModelDisplayPosition } from '../stage/view';
+import { modelHalfExtents, modelPositionToWorld, stagePointToWorld } from '../stage/view';
 
 describe('bundled examples', () => {
   it('includes a character and three stage projects with parseable files', () => {
@@ -78,14 +78,14 @@ describe('bundled examples', () => {
       for (const collision of stage.scene.collision ?? []) {
         if (collision.model) {
           const model = models.get(collision.model)!;
-          const position = stageModelDisplayPosition(stage, model.position ?? [0, 0, 0]);
-          const extents = stageModelDisplayHalfExtents(stage, model);
-          expect(position[0], `${file.path}:${collision.id}`).toBeCloseTo(
-            (collision.from[0] + collision.to[0]) / 2
-          );
-          expect(position[1], `${file.path}:${collision.id}`).toBeCloseTo(collision.from[1] + 2);
+          const position = modelPositionToWorld(model.position ?? [0, 0, 0]);
+          const extents = modelHalfExtents(model);
+          const from = stagePointToWorld(stage, collision.from);
+          const to = stagePointToWorld(stage, collision.to);
+          expect(position[0], `${file.path}:${collision.id}`).toBeCloseTo((from[0] + to[0]) / 2);
+          expect(position[1], `${file.path}:${collision.id}`).toBeCloseTo(from[1] + 2);
           expect(extents[0], `${file.path}:${collision.id}`).toBeCloseTo(
-            Math.abs(collision.to[0] - collision.from[0]) / 2
+            Math.abs(to[0] - from[0]) / 2
           );
         }
 

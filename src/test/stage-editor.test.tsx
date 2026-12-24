@@ -18,7 +18,7 @@ import {
   sampleStagePosition,
   stageAnimationDuration,
 } from '../stage/animation';
-import { cameraForStageBounds, stageAuthoringBounds } from '../stage/view';
+import { cameraForStageBounds, stageWorldBounds } from '../stage/view';
 
 describe('stage animation preview', () => {
   it('interpolates tracks and preserves collision segment dimensions', () => {
@@ -50,7 +50,7 @@ describe('stage animation preview', () => {
     expect(sampleStagePosition(animation.tracks[1].keyframes, 5)).toEqual([10, 20, 30]);
     const preview = evaluateStageAnimation(stage, animation, 5);
     expect(preview.models.get('model-1')).toEqual([10, -20, 30]);
-    expect(preview.models.get('model-0')).toEqual([100, 52, 0]);
+    expect(preview.models.get('model-0')).toEqual([100, 50, 0]);
     expect(preview.collision.get('main-platform')).toEqual({
       from: [-100, 50],
       to: [300, 50],
@@ -115,10 +115,10 @@ describe('stage animation preview', () => {
       const authored = structuredClone(stage);
       expect(validateStageDocument(stage)).toEqual([]);
       const preview = evaluateStageAnimation(stage, animation, 5);
-      expect(preview.models.get(declaration('model-0'))).toEqual([100, 52, 0]);
+      expect(preview.models.get(declaration('model-0'))).toEqual([100, 50, 0]);
       expect(preview.models.get(declaration('model-1'))).toEqual([10, -20, 30]);
       expect(preview.collision.get(collision.id)).toEqual({ from: [-100, 50], to: [300, 50] });
-      expect(stageAuthoringBounds(stage)).toEqual({ minX: -200, minY: 0, maxX: 400, maxY: 100 });
+      expect(stageWorldBounds(stage)).toEqual({ minX: -200, minY: 0, maxX: 400, maxY: 100 });
       expect(stage).toEqual(authored);
     }
   );
@@ -143,7 +143,7 @@ describe('stage viewport framing', () => {
       { id: 'shell', primitive: { type: 'box' }, position: [0, 0, 0], size: [5000, 5000, 5000] },
     ];
 
-    const bounds = stageAuthoringBounds(stage);
+    const bounds = stageWorldBounds(stage);
     expect(bounds).toEqual({ minX: -500, minY: -80, maxX: 300, maxY: 100 });
     const camera = cameraForStageBounds(bounds, 1000, 600);
     expect(camera.scale).toBeCloseTo(0.975);
@@ -166,7 +166,7 @@ describe('stage viewport framing', () => {
       },
     ];
 
-    expect(stageAuthoringBounds(stage)).toEqual({ minX: -20, minY: -60, maxX: 40, maxY: 20 });
+    expect(stageWorldBounds(stage)).toEqual({ minX: -20, minY: -60, maxX: 40, maxY: 20 });
   });
 });
 
@@ -750,7 +750,7 @@ it('preserves and previews collision rotation tracks and their shared hull', () 
   expect(preview.collision.get('underside')?.from[0]).toBeCloseTo(5);
   expect(preview.models.get('beam')).toEqual([10, 0, 0]);
   expect(preview.rotations.get('beam')).toBeCloseTo(Math.PI / 2);
-  const bounds = stageAuthoringBounds(stage);
+  const bounds = stageWorldBounds(stage);
   expect(bounds.maxX).toBeGreaterThan(120);
   expect(bounds.minY).toBeLessThan(-100);
   const markup = renderToStaticMarkup(

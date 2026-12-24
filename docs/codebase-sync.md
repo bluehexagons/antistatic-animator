@@ -25,7 +25,15 @@ runtime changes do not change these authoring contracts.
   respects active `start` / `end` windows, and previews continuation / `next`
   hitbubbles without changing source data.
 - Easing choices come from the same named-curve registry as the engine.
-- Stage collision tracks move linked visual models with the collision segment.
+- Stage collision tracks move linked visual models with the collision segment,
+  keeping their authored offset from it.
+- The stage viewport uses the game's world units with Y down. Collision, camera
+  anchors, spawns and blast bounds are multiplied by `scaleX`/`scaleY`; lights,
+  fog, particles and collision-track keyframes already use world units; model
+  positions use world units with Y up. Copies the game adds to a symmetric stage
+  are drawn dashed.
+- Blast bounds are drawn where the game resolves them, after `blastZone`
+  collision widens the authored values.
 - Stage animation target IDs are encoded without assuming IDs cannot contain
   colons; negative-speed playback starts from the final frame.
 - Failed saves no longer update the in-memory library cache.
@@ -68,8 +76,9 @@ mesh transforms, material emission, or illumination.
   remains advisory because character-specific handlers are loaded by the game.
 - Live stage previews update visuals only. Collision, hazards and wind need a
   game restart; see [live updates](live-updates.md).
-- Stage `autoplay`, `randomStart`, stage coordinate scaling, and some runtime
-  lighting/material transforms are preserved but not fully simulated.
+- Stage `autoplay`, `randomStart`, and some runtime lighting/material transforms
+  are preserved but not fully simulated. The preview does not move the mirrored
+  copy of an animated segment on a symmetric stage.
 - Stage wind zones remain JSON-authored and preserved; dedicated inspector and
   viewport controls remain future work.
 - JSONC saves preserve untouched document structure. Adding, removing, or
