@@ -490,6 +490,17 @@ describe('stage document operations', () => {
     expect(validateStageDocument(stage)).toEqual([]);
   });
 
+  it('keeps a new animation without tracks when other items are deleted', () => {
+    const stage = createStageDocument('Fixture');
+    const model = addStageSceneItem(stage, 'model');
+    const collision = addStageSceneItem(stage, 'collision');
+    const animation = addStageSceneItem(stage, 'animation');
+
+    expect(removeStageSceneItem(stage, model)).toBe(true);
+    expect(removeStageSceneItem(stage, collision)).toBe(true);
+    expect(stage.scene.animations).toEqual([{ id: animation.id, tracks: [] }]);
+  });
+
   it('preserves untouched JSONC comments when saving', () => {
     const stage = createStageDocument('Before');
     const original = `{

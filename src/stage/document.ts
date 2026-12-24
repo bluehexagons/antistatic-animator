@@ -500,6 +500,19 @@ export const addStageSceneItem = (
   }
 };
 
+/** Drop matching tracks, and the animations that leaves empty. One that had no tracks yet stays. */
+const removeTracks = (
+  stage: StageDocument,
+  matches: (track: StageAnimation['tracks'][number]) => boolean
+) => {
+  stage.scene.animations = stage.scene.animations?.filter((animation) => {
+    const kept = animation.tracks.filter((track) => !matches(track));
+    const emptied = kept.length === 0 && animation.tracks.length > 0;
+    animation.tracks = kept;
+    return !emptied;
+  });
+};
+
 export const removeStageSceneItem = (stage: StageDocument, selection: StageSelection): boolean => {
   if (selection.kind === 'stage' || !selection.id) return false;
   const id = selection.id.trim();
@@ -524,28 +537,20 @@ export const removeStageSceneItem = (stage: StageDocument, selection: StageSelec
           (light) => light.emissionSource?.model.trim() !== id
         );
       }
-      for (const animation of stage.scene.animations ?? []) {
-        animation.tracks = animation.tracks.filter(
-          (track) =>
-            (track.target.kind !== 'model' && track.target.kind !== 'material') ||
-            track.target.id.trim() !== id
-        );
-      }
-      stage.scene.animations = stage.scene.animations?.filter(
-        (animation) => animation.tracks.length > 0
+      removeTracks(
+        stage,
+        (track) =>
+          (track.target.kind === 'model' || track.target.kind === 'material') &&
+          track.target.id.trim() === id
       );
       return true;
     }
     case 'collision': {
       const removed = remove(stage.scene.collision);
       if (!removed) return false;
-      for (const animation of stage.scene.animations ?? []) {
-        animation.tracks = animation.tracks.filter(
-          (track) => track.target.kind !== 'collision' || track.target.id.trim() !== id
-        );
-      }
-      stage.scene.animations = stage.scene.animations?.filter(
-        (animation) => animation.tracks.length > 0
+      removeTracks(
+        stage,
+        (track) => track.target.kind === 'collision' && track.target.id.trim() === id
       );
       return true;
     }
