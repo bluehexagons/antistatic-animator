@@ -1,0 +1,23 @@
+import { defineConfig } from 'rolldown';
+
+// The Electron main and preload bundles. Vite builds the renderer.
+const shared = {
+  platform: 'node',
+  external: ['electron', 'electron-devtools-installer'],
+  // The Node release inside the pinned Electron.
+  transform: { target: 'node24' },
+};
+
+export default defineConfig([
+  {
+    ...shared,
+    input: 'src/electron.ts',
+    output: { file: 'dist/electron.js', format: 'esm' },
+  },
+  {
+    ...shared,
+    input: 'src/preload.ts',
+    // A sandboxed preload script has to be CommonJS.
+    output: { file: 'dist/preload.cjs', format: 'cjs' },
+  },
+]);

@@ -138,6 +138,7 @@ export const interpolatedModelTransformFrame = (
   const keyframes = animation.keyframes;
   const current = keyframes[keyframe];
   if (!current) return null;
+  const last = keyframe > 0 && keyframe === keyframes.length - 1;
 
   let start = -1;
   for (let i = keyframe; i >= 0; i--) {
@@ -149,7 +150,19 @@ export const interpolatedModelTransformFrame = (
   if (start === -1) return null;
 
   const defaults = modelTransformDefaults(character);
-  const startFrame = authoredModelTransformFrame(animation, character, start, defaults) ?? defaults;
+  // The final keyframe is only a destination. Without transforms it returns to the defaults.
+  if (last && start !== keyframe) return defaults;
+  const authored = authoredModelTransformFrame(animation, character, start, defaults) ?? defaults;
+  if (last) return authored;
+  const startFrame =
+    objHas(current, 'interpolate') && keyframe > 0
+      ? (interpolatedModelTransformFrame(
+          animation,
+          character,
+          keyframe - 1,
+          Math.max(0, (keyframes[keyframe - 1].duration ?? 1) - 1)
+        ) ?? authored)
+      : authored;
   let next = -1;
   for (let i = start + 1; i < keyframes.length; i++) {
     if (keyframeHasModelTransforms(keyframes[i])) {
@@ -173,7 +186,7 @@ export const interpolatedModelTransformFrame = (
   for (let i = start; i < keyframe; i++) {
     elapsed += keyframes[i]?.duration ?? 0;
   }
-  const t = Math.max(0, Math.min(1, elapsed / duration));
+  const t = Math.max(0, Math.min(1, (elapsed + 1) / (duration + 1)));
   const ease = easeFn(current.tween as string | undefined);
   return tweenHurtbubbleModelTransforms(startFrame, nextFrame, ease(t));
 };

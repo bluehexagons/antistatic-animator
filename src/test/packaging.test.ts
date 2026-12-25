@@ -1,8 +1,5 @@
-import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-
-const require = createRequire(import.meta.url);
-const { packageOptions } = require('../../scripts/package-app.js');
+import { packageOptions } from '../../scripts/package-app.js';
 
 describe('desktop packaging', () => {
   it('loads exclusions while preserving release archive directory names', () => {

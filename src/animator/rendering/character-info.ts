@@ -11,7 +11,7 @@
  * Keep this pure (no React / DOM) so it can be unit-tested directly.
  */
 
-import type { EntityData, HurtbubbleData } from '../types';
+import type { Animation, EntityData, HurtbubbleData } from '../types';
 
 /** Map a flat bubble index to the character's named-bubble aliases.
  *  `character.headbubble = 3` → index 3 is labelled "head". */
@@ -30,6 +30,47 @@ export const namedBubbleAliases = (character: EntityData): Map<number, string[]>
   return out;
 };
 
+/** Points the bones use. A pose can hold more. */
+export const bonePointCount = (character: EntityData): number =>
+  character.hurtbubbles.reduce((count, { i1, i2 }) => Math.max(count, i1 + 1, i2 + 1), 0);
+
+/** Radii as the game draws them, for a pose shown in its authored positions.
+ *  The game multiplies positions by `skeletonScale`, hurtbubble radii by
+ *  `bubbleScale` and hitbubble radii by the root of `skeletonScale`. */
+export const radiusScales = (character: EntityData): { hurt: number; hit: number } => {
+  const skeleton = Number(character.skeletonScale) || 1;
+  const bubble = Number(character.bubbleScale) || 1;
+  return { hurt: bubble / skeleton, hit: 1 / Math.sqrt(skeleton) };
+};
+
+/** The full-energy shield in the same units. Its position is not scaled with the skeleton. */
+export const shieldCapsule = (character: EntityData) => {
+  const read = (key: string): number => Number(character[key]) || 0;
+  const skeleton = read('skeletonScale') || 1;
+  const at = (key: string) => read(key) / skeleton;
+  return {
+    x: at('shieldX'),
+    y: at('shieldY'),
+    x2: at('shieldX2'),
+    y2: at('shieldY2'),
+    radius: (read('shieldMinSize') + read('shieldGrowth') + 1) * Math.sqrt(skeleton),
+  };
+};
+
+/** Label for the point that carries a held opponent. */
+export const heldLabel = 'held';
+
+/** While a fighter holds or throws, the game places the opponent at the last
+ *  point of the pose. Returns -1 when no point is set aside for that. */
+export const heldPoint = (
+  character: EntityData,
+  animation: Animation,
+  pose: readonly number[]
+): number => {
+  const last = Math.floor(pose.length / 4) - 1;
+  return animation.interact && last >= bonePointCount(character) ? last : -1;
+};
+
 /** Human-readable label for a flat bubble index: named-bubble aliases take
  *  priority, otherwise the owning bone's name (with `2` suffix for the i2
  *  endpoint). Returns `null` when the index isn't referenced by any bone. */
@@ -40,12 +81,8 @@ export const bubbleLabels = (character: EntityData): Map<number, string> => {
     if (!out.has(bone.i1)) out.set(bone.i1, bone.name);
     if (bone.i2 !== bone.i1 && !out.has(bone.i2)) out.set(bone.i2, `${bone.name}2`);
   });
-  // Initialize all indices from the max i1/i2 to ensure coverage
-  let max = -1;
-  for (const bone of character.hurtbubbles) {
-    max = Math.max(max, bone.i1, bone.i2);
-  }
-  for (let i = 0; i <= max; i++) {
+  // Number the points no bone names.
+  for (let i = 0; i < bonePointCount(character); i++) {
     if (!out.has(i)) out.set(i, String(i));
   }
   // Aliases win over derived bone names.

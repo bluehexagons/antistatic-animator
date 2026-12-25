@@ -8,9 +8,9 @@
  * - Linux: .tar.gz
  */
 
-const fs = require('fs');
-const path = require('path');
-const { execFileSync } = require('child_process');
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const args = process.argv.slice(2);
 const platform = args.find((arg) => arg.startsWith('--platform='))?.split('=')[1];

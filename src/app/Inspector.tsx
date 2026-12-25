@@ -11,12 +11,18 @@ import { BubbleEditor } from './BubbleEditor';
 import { HitbubbleEditor } from './HitbubbleEditor';
 import { ModelTransformEditor } from './ModelTransformEditor';
 import { lintAnimation } from '../animator/lint';
+import { valueSuggestions } from '../animator/constants';
+import { PresenceFlags } from '../animator/schema';
 import { objHas } from '../utils';
 
 export interface InspectorProps {
   character: EntityData;
   animation: Animation;
   animationName: string;
+  /** Every animation the character has. */
+  animationNames: readonly string[];
+  /** Handler values already used in each field of the open file. */
+  handlers: Record<string, string[]>;
   /** Other animations that name this one. */
   mentionedBy: string[];
   /** Returns false when the name is taken. */
@@ -108,6 +114,8 @@ export const Inspector: React.FC<InspectorProps> = ({
   character,
   animation,
   animationName,
+  animationNames,
+  handlers,
   mentionedBy,
   onRenameAnimation,
   keyframe,
@@ -131,7 +139,14 @@ export const Inspector: React.FC<InspectorProps> = ({
       ? '↩'
       : character.hurtbubbles.length
     : 0;
-  const issues = useMemo(() => lintAnimation(character, animation), [character, animation]);
+  const issues = useMemo(
+    () => lintAnimation(character, animation, animationNames),
+    [character, animation, animationNames]
+  );
+  const valueOptions = useMemo(
+    () => valueSuggestions(handlers, animationNames),
+    [handlers, animationNames]
+  );
   const errorCount = issues.filter((i) => i.severity === 'error').length;
   const warnCount = issues.filter((i) => i.severity === 'warn').length;
   const issueCount = errorCount + warnCount;
@@ -190,7 +205,12 @@ export const Inspector: React.FC<InspectorProps> = ({
             Renaming does not change them, or names used in the game&apos;s code.
           </div>
         )}
-        <PropertiesEditor obj={animation as unknown as Obj} onChange={onAnimationChange} />
+        <PropertiesEditor
+          obj={animation as unknown as Obj}
+          valueOptions={valueOptions}
+          presenceFlags={PresenceFlags.animation}
+          onChange={onAnimationChange}
+        />
       </Section>
       <Section title="Stats">
         <Stat label="duration" value={`${stats.total}f`} />
@@ -201,7 +221,13 @@ export const Inspector: React.FC<InspectorProps> = ({
       {kf ? (
         <>
           <Section title={`Keyframe #${keyframe}`}>
-            <PropertiesEditor obj={kf as unknown as Obj} isKeyframe onChange={onAnimationChange} />
+            <PropertiesEditor
+              obj={kf as unknown as Obj}
+              isKeyframe
+              valueOptions={valueOptions}
+              presenceFlags={PresenceFlags.keyframe}
+              onChange={onAnimationChange}
+            />
           </Section>
           <Section
             title="Model Transforms"
@@ -220,6 +246,7 @@ export const Inspector: React.FC<InspectorProps> = ({
               character={character}
               animation={animation}
               keyframe={keyframe}
+              valueOptions={valueOptions}
               selectedHitbubble={selectedHitbubble}
               onSelect={onSelectHitbubble}
               onChange={onAnimationChange}

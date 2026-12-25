@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Adapted from Antistatic's app/src/game/hurtbubble-model-transforms.ts.
 
 import { objHas } from '../../utils';
 

@@ -4,6 +4,7 @@
  */
 
 import React, { useMemo } from 'react';
+import { radiusScales } from '../animator/rendering/character-info';
 import type { Animation, EntityData } from '../animator/types';
 
 export interface ThumbnailPreviewProps {
@@ -19,6 +20,7 @@ export const ThumbnailPreview: React.FC<ThumbnailPreviewProps> = ({
 }) => {
   const kf = animation.keyframes[keyframeIndex];
   const hb = kf?.hurtbubbles;
+  const { hurt } = radiusScales(character);
 
   const view = useMemo(() => {
     if (!hb || !Array.isArray(hb) || hb.length === 0) {
@@ -31,7 +33,7 @@ export const ThumbnailPreview: React.FC<ThumbnailPreviewProps> = ({
     for (let i = 0; i < hb.length; i += 4) {
       const x = hb[i];
       const y = hb[i + 1];
-      const r = hb[i + 2];
+      const r = hb[i + 2] * hurt;
       if (x - r < minX) minX = x - r;
       if (y - r < minY) minY = y - r;
       if (x + r > maxX) maxX = x + r;
@@ -44,7 +46,7 @@ export const ThumbnailPreview: React.FC<ThumbnailPreviewProps> = ({
       width: maxX - minX + pad * 2,
       height: maxY - minY + pad * 2,
     };
-  }, [hb]);
+  }, [hb, hurt]);
 
   if (!view || !hb || !Array.isArray(hb)) {
     return (
@@ -73,7 +75,7 @@ export const ThumbnailPreview: React.FC<ThumbnailPreviewProps> = ({
         const y1 = -hb[i1 + 1];
         const x2 = hb[i2];
         const y2 = -hb[i2 + 1];
-        const r = hb[i1 + 2];
+        const r = hb[i1 + 2] * hurt;
         return (
           <g key={idx}>
             <line

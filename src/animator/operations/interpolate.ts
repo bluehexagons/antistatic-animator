@@ -2,6 +2,7 @@
 
 import { easeFn } from '../../easing';
 import type { Animation } from '../types';
+import { objHas } from '../../utils';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -43,11 +44,11 @@ export const interpolatedPose = (
   const authoredFrom = resolvedPose(animation, source === -1 ? keyframe : source);
   if (!kf || !authoredFrom || keyframe >= animation.keyframes.length - 1) return authoredFrom;
 
-  // `interpolate: true` starts from the previous runtime pose, which can be
+  // `interpolate` starts from the previous runtime pose, which can be
   // fractionally short of the authored destination because the engine samples
   // with `(frame + 1) / (duration + 1)`.
   const from =
-    kf.interpolate === true && keyframe > 0
+    objHas(kf, 'interpolate') && keyframe > 0
       ? (interpolatedPose(
           animation,
           keyframe - 1,
@@ -72,22 +73,26 @@ export const interpolatedPose = (
 
   const b = animation.keyframes[next].hurtbubbles;
   if (!Array.isArray(b)) return from;
-  const a = from;
-  if (a.length !== b.length) {
-    console.warn(
-      `interpolatedPose: keyframe ${keyframe} hurtbubble count (${a.length}) ` +
-        `differs from target keyframe (${b.length}); skipping interpolation`
-    );
-    return from;
-  }
-  const len = a.length;
-  const out: number[] = [];
-  out.length = len;
-  for (let i = 0; i < len; i += 4) {
-    out[i] = lerp(a[i], b[i], u);
-    out[i + 1] = lerp(a[i + 1], b[i + 1], u);
-    out[i + 2] = lerp(a[i + 2], b[i + 2], u);
-    out[i + 3] = a[i + 3]; // state is discrete
+  // Poses can differ in length, as when only one sets a point aside for a held
+  // opponent. The game tweens the points both have.
+  const out = from.slice();
+  const shared = Math.min(from.length, b.length);
+  for (let i = 0; i < shared; i++) {
+    // Every fourth value is a state, which changes only at the next keyframe.
+    if (i % 4 !== 3) out[i] = lerp(from[i], b[i], u);
   }
   return out;
+};
+
+/** The pose drawn one frame earlier, or null when another animation decides it. */
+export const previousPose = (
+  animation: Animation,
+  keyframe: number,
+  tick: number
+): number[] | null => {
+  if (tick >= 1) return interpolatedPose(animation, keyframe, tick - 1);
+  const previous = animation.keyframes[keyframe - 1];
+  return previous
+    ? interpolatedPose(animation, keyframe - 1, Math.max(0, (previous.duration ?? 1) - 1))
+    : null;
 };

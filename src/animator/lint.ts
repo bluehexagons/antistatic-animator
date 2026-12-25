@@ -1,8 +1,7 @@
 /**
  * Lightweight validation for animation data. Catches the mistakes the
- * engine would silently downgrade or refuse (unknown handler names,
- * dangling follow refs, mismatched hurtbubble counts, unknown easing
- * functions, hitbubble continuation with no predecessor).
+ * engine would silently downgrade or refuse (dangling follow refs, mismatched
+ * hurtbubble counts, unknown easing functions, and unanchored continuations).
  *
  * Not a substitute for actually loading the file in the game — the
  * engine validates more thoroughly. This is meant to surface issues
@@ -11,14 +10,17 @@
 
 import { objHas, followCandidates } from '../utils';
 import {
+  AnimationGroups,
+  AnimationLists,
+  AnimationReferences,
   AnimationTypeNames,
-  HandlerEvents,
   HitbubbleTypes,
   HurtbubbleStateById,
   HurtbubbleStateId,
-  KnownHandlerNames,
+  PresenceFlags,
   TweenNames,
 } from './schema';
+import { bonePointCount } from './rendering/character-info';
 import type { Animation, EntityData, Hitbubble, Keyframe } from './types';
 import { modelTransformUnknownKeys } from './operations/model-transform-timeline';
 
@@ -32,25 +34,69 @@ export interface LintIssue {
 const knownTweens = new Set(TweenNames);
 const knownTypes = new Set<string>(AnimationTypeNames);
 
-const expectedHurtbubbleCount = (character: EntityData): number => {
-  // Each bone has i1/i2 pointing into the flat array; the array's length
-  // should cover the highest referenced index.
-  let max = -1;
-  for (const b of character.hurtbubbles) {
-    if (b.i1 > max) max = b.i1;
-    if (b.i2 > max) max = b.i2;
-  }
-  return (max + 1) * 4;
+/** Flags set to `false` that the game turns on anyway. */
+const lintFlags = (
+  source: Animation | Keyframe,
+  keyframe: number,
+  flags: readonly string[]
+): LintIssue[] =>
+  flags
+    .filter((flag) => (source as Record<string, unknown>)[flag] === false)
+    .map((flag) => ({
+      severity: 'warn',
+      keyframe,
+      message: `The game applies "${flag}" whenever it is present, even as false. Remove it to turn it off.`,
+    }));
+
+/** Animations that a field names but the character does not have. */
+const lintReferences = (
+  source: Animation | Keyframe,
+  keyframe: number,
+  names: ReadonlySet<string>
+): LintIssue[] => {
+  const fields = source as Record<string, unknown>;
+  const missing = (
+    field: string,
+    name: unknown,
+    severity: LintIssue['severity'] = 'warn'
+  ): LintIssue[] =>
+    typeof name !== 'string' || !name || names.has(name)
+      ? []
+      : [
+          {
+            severity,
+            keyframe,
+            message: `"${field}" names a missing animation, "${name}".`,
+          },
+        ];
+  return [
+    ...Object.entries(AnimationReferences).flatMap(([field, words]) =>
+      words.includes(String(fields[field])) ? [] : missing(field, fields[field])
+    ),
+    ...AnimationLists.flatMap((field) =>
+      Array.isArray(fields[field])
+        ? fields[field]
+            // `airjump` covers `airjump1`, which only some fighters have.
+            .filter((name) => !AnimationGroups.some((group) => String(name).startsWith(group)))
+            .flatMap((name) => missing(field, name, 'info'))
+        : []
+    ),
+    ...(fields.redirect && typeof fields.redirect === 'object'
+      ? Object.values(fields.redirect).flatMap((name) => missing('redirect', name))
+      : []),
+  ];
 };
 
+/** Problems in one animation. Pass the character's animation names to check references to them. */
 export function lintAnimation(
   character: EntityData,
   animation: Animation,
-  _name?: string
+  animationNames?: Iterable<string>
 ): LintIssue[] {
   const issues: LintIssue[] = [];
-  const expectedHb = expectedHurtbubbleCount(character);
+  const bonePoints = bonePointCount(character);
   const validFollows = followCandidates(character);
+  const names = animationNames && new Set(animationNames);
 
   // Animation-level checks
   if (animation.type !== undefined && !knownTypes.has(String(animation.type))) {
@@ -60,18 +106,8 @@ export function lintAnimation(
       message: `Unknown animation type: "${animation.type}" — expected one of ${AnimationTypeNames.join(', ')}.`,
     });
   }
-  for (const ev of HandlerEvents) {
-    const v = (animation as Record<string, unknown>)[ev];
-    if (typeof v !== 'string' || !v) continue;
-    const known = KnownHandlerNames[ev];
-    if (known.length > 0 && !known.includes(v)) {
-      issues.push({
-        severity: 'info',
-        keyframe: -1,
-        message: `Animation handler "${ev}: ${v}" not in the known-name list — may still be valid.`,
-      });
-    }
-  }
+  issues.push(...lintFlags(animation, -1, PresenceFlags.animation));
+  if (names) issues.push(...lintReferences(animation, -1, names));
 
   // Per-keyframe checks
   if (animation.keyframes.length === 0) {
@@ -90,13 +126,19 @@ export function lintAnimation(
   for (let i = 0; i < animation.keyframes.length; i++) {
     const kf: Keyframe = animation.keyframes[i];
 
-    // hurtbubble count check
     if (Array.isArray(kf.hurtbubbles)) {
-      if (kf.hurtbubbles.length !== expectedHb) {
+      const points = kf.hurtbubbles.length / 4;
+      if (!Number.isInteger(points) || points < bonePoints) {
         issues.push({
           severity: 'error',
           keyframe: i,
-          message: `Hurtbubble array has ${kf.hurtbubbles.length} numbers; character expects ${expectedHb} (${expectedHb / 4} bubbles × 4 fields).`,
+          message: `Hurtbubble array has ${kf.hurtbubbles.length} numbers; character needs at least ${bonePoints * 4} (${bonePoints} points × 4 fields).`,
+        });
+      } else if (animation.interact && points === bonePoints) {
+        issues.push({
+          severity: 'warn',
+          keyframe: i,
+          message: `A held opponent follows the last point of the pose, and here that belongs to a bone. Add a point for them after the character's ${bonePoints}.`,
         });
       }
       // unknown state values
@@ -110,6 +152,15 @@ export function lintAnimation(
           });
         }
       }
+    }
+
+    const hits = Array.isArray(kf.hitbubbles) ? kf.hitbubbles.length > 0 : kf.hitbubbles === true;
+    if (i > 0 && i === animation.keyframes.length - 1 && hits) {
+      issues.push({
+        severity: 'warn',
+        keyframe: i,
+        message: 'The last keyframe is only a destination, so its hitbubbles never appear.',
+      });
     }
 
     // hitbubble continuation requires a real previous one
@@ -162,6 +213,13 @@ export function lintAnimation(
             severity: 'warn',
             keyframe: i,
             message: `Hitbox #${h} follow target "${hb.follow}" not found on character.`,
+          });
+        }
+        if (typeof hb.follow === 'number' && hb.follow !== 0) {
+          issues.push({
+            severity: 'warn',
+            keyframe: i,
+            message: `Hitbox #${h} follows point ${hb.follow} by number, which the game ignores. Use a bone's name.`,
           });
         }
         const smear = hb.smear as { follow?: string } | undefined;
@@ -239,22 +297,24 @@ export function lintAnimation(
       });
     }
 
-    // per-keyframe handler-name suggestions
-    for (const ev of HandlerEvents) {
-      const v = (kf as Record<string, unknown>)[ev];
-      if (typeof v !== 'string' || !v) continue;
-      const known = KnownHandlerNames[ev];
-      if (known.length > 0 && !known.includes(v)) {
+    issues.push(...lintFlags(kf, i, PresenceFlags.keyframe));
+    if (names) issues.push(...lintReferences(kf, i, names));
+
+    if (kf.footTransforms && typeof kf.footTransforms === 'object') {
+      for (const name of Object.keys(kf.footTransforms)) {
+        if (character.hurtbubbles.some((bone) => bone.name === name)) continue;
         issues.push({
-          severity: 'info',
+          severity: 'warn',
           keyframe: i,
-          message: `Keyframe handler "${ev}: ${v}" not in the known-name list — may still be valid.`,
+          message: `Foot "${name}" not found on character.`,
         });
       }
     }
 
     // duration sanity
-    if (typeof kf.duration !== 'number' || kf.duration <= 0) {
+    // The last keyframe is only a destination, so it may take no time.
+    const last = i > 0 && i === animation.keyframes.length - 1;
+    if (typeof kf.duration !== 'number' || kf.duration < 0 || (kf.duration === 0 && !last)) {
       issues.push({
         severity: 'warn',
         keyframe: i,

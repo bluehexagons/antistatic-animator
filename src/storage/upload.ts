@@ -15,6 +15,8 @@ export interface UploadContent {
   content: string;
 }
 
+const MODEL_DIRECTORY = /(?:^|[\\/])app[\\/]assets[\\/]models[\\/]/i;
+
 export class UploadStorage implements StorageBackend {
   readonly kind = 'upload' as const;
   readonly canSave = true; // saves through download
@@ -36,9 +38,10 @@ export class UploadStorage implements StorageBackend {
     const contents: UploadContent[] = [];
     for (const f of accepted) {
       const relativePath = (f as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
+      if (MODEL_DIRECTORY.test(relativePath)) continue;
       contents.push({ path: relativePath || f.name, content: await f.text() });
     }
-    return this.loadContents(contents, label || (accepted.length ? guessDirLabel(accepted) : ''));
+    return this.loadContents(contents, label || (contents.length ? guessDirLabel(contents) : ''));
   }
 
   /** Load bundled or otherwise already-read files without using browser File APIs. */
@@ -46,6 +49,7 @@ export class UploadStorage implements StorageBackend {
     const next = new Map<string, string>();
     for (const file of files) {
       const normalizedPath = file.path.replaceAll('\\', '/');
+      if (MODEL_DIRECTORY.test(normalizedPath)) continue;
       const basename = normalizedPath.split('/').pop();
       if (!basename || !DATA_FILE_RE.test(basename)) continue;
       const document: unknown = parse(file.content);
@@ -85,11 +89,10 @@ export class UploadStorage implements StorageBackend {
   }
 }
 
-function guessDirLabel(files: File[]): string {
-  // Inspect webkitRelativePath if present.
-  for (const f of files) {
-    const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath;
-    if (rel) return rel.split('/')[0];
+function guessDirLabel(files: readonly UploadContent[]): string {
+  for (const { path } of files) {
+    const [directory, child] = path.split(/[\\/]/);
+    if (child) return directory;
   }
   return `${files.length} file${files.length === 1 ? '' : 's'}`;
 }

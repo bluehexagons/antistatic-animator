@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FsAccessStorage } from '../storage/fs-access';
 import type { FsDirHandle, FsFileHandle, FsWritable } from '../storage/fs-access';

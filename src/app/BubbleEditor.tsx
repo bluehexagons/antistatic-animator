@@ -7,7 +7,7 @@
 import React, { useEffect } from 'react';
 import type { Animation, EntityData, HurtbubbleData } from '../animator/types';
 import { HurtbubbleStateById, HurtbubbleStateId, HurtbubbleStates } from '../animator/schema';
-import { boneModelLabel } from '../animator/rendering/character-info';
+import { boneModelLabel, heldLabel, heldPoint } from '../animator/rendering/character-info';
 import { NumberInput } from './NumberInput';
 import { nudgeFor, tidy } from './keyboard';
 
@@ -54,6 +54,7 @@ export const BubbleEditor: React.FC<BubbleEditorProps> = ({
   }
 
   const count = Math.floor(hb.length / FIELDS);
+  const held = heldPoint(character, animation, hb);
   const setField = (idx: number, f: number, value: number) => {
     hb[idx * FIELDS + f] = value;
     onChange();
@@ -87,10 +88,12 @@ export const BubbleEditor: React.FC<BubbleEditorProps> = ({
           const state = HurtbubbleStateById.get(stateId as HurtbubbleStateId);
           const info = boneInfoFor(i);
           const model = info ? boneModelLabel(info.bone) : null;
+          const name = info?.name ?? (i === held ? heldLabel : null);
           const z = info?.bone.z;
-          const boneTitle = [info?.name, z !== undefined ? `z ${z}` : null, model]
-            .filter(Boolean)
-            .join(' · ');
+          const boneTitle =
+            i === held
+              ? 'Where the held opponent is placed'
+              : [info?.name, z !== undefined ? `z ${z}` : null, model].filter(Boolean).join(' · ');
           return (
             <div
               key={i}
@@ -98,7 +101,7 @@ export const BubbleEditor: React.FC<BubbleEditorProps> = ({
               role="group"
               tabIndex={0}
               aria-current={active ? 'true' : undefined}
-              aria-label={`Select ${info?.name ?? `hurtbubble ${i}`}. Press Enter or Space to select.`}
+              aria-label={`Select ${name ?? `hurtbubble ${i}`}. Press Enter or Space to select.`}
               onMouseDown={() => onSelectBubble(i)}
               onKeyDown={(event) => {
                 if (event.currentTarget !== event.target) return;
@@ -111,7 +114,7 @@ export const BubbleEditor: React.FC<BubbleEditorProps> = ({
             >
               <span className="idx">{i}</span>
               <span className="boneName" title={boneTitle}>
-                {info?.name ?? '—'}
+                {name ?? '—'}
                 {z !== undefined && z !== 0 && (
                   <span className="boneZ" title={`depth z = ${z}`}>
                     {' '}
@@ -122,14 +125,14 @@ export const BubbleEditor: React.FC<BubbleEditorProps> = ({
               {[0, 1, 2].map((f) => (
                 <NumberInput
                   key={f}
-                  aria-label={`${info?.name ?? `Hurtbubble ${i}`} ${['x', 'y', 'radius'][f]}`}
+                  aria-label={`${name ?? `Hurtbubble ${i}`} ${['x', 'y', 'radius'][f]}`}
                   value={Number.isFinite(hb[base + f]) ? hb[base + f] : 0}
                   onChange={(value) => setField(i, f, value)}
                   onFocus={() => onSelectBubble(i)}
                 />
               ))}
               <select
-                aria-label={`${info?.name ?? `Hurtbubble ${i}`} state`}
+                aria-label={`${name ?? `Hurtbubble ${i}`} state`}
                 value={Number.isFinite(stateId) ? stateId : 1}
                 onChange={(e) => {
                   hb[base + 3] = parseInt(e.target.value, 10);

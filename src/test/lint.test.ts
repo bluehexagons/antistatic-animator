@@ -1,6 +1,6 @@
 /**
  * Tests for the animation linter. Mirrors the kind of mistakes the
- * engine would silently downgrade (unknown handlers, bad follow refs,
+ * engine would silently downgrade (bad follow refs,
  * mismatched bubble counts).
  */
 
@@ -41,6 +41,33 @@ describe('lintAnimation', () => {
     expect(issues.some((i) => i.severity === 'error' && /Hurtbubble array/.test(i.message))).toBe(
       true
     );
+  });
+
+  it('accepts a point for a held opponent, and asks for one when it is missing', () => {
+    const bones = [0, 0, 1, 1, 0, 5, 1, 1, 0, 10, 1, 1, 0, 15, 1, 1];
+    const lintHold = (hurtbubbles: number[]) =>
+      lintAnimation(
+        sampleCharacter(),
+        animationWith({ interact: 'holding', keyframes: [{ duration: 5, hurtbubbles }] })
+      )
+        .filter(({ message }) => /point/.test(message))
+        .map(({ severity }) => severity);
+    expect(lintHold([...bones, 12, 8, 2, 1])).toEqual([]);
+    expect(lintHold(bones)).toEqual(['warn']);
+    expect(lintHold([...bones, 12])).toEqual(['error']);
+  });
+
+  it('lets only the last keyframe take no time', () => {
+    const timing = (durations: number[]) =>
+      lintAnimation(
+        sampleCharacter(),
+        animationWith({ keyframes: durations.map((duration) => ({ duration })) })
+      )
+        .filter(({ message }) => /duration/.test(message))
+        .map(({ keyframe }) => keyframe);
+    expect(timing([5, 0])).toEqual([]);
+    expect(timing([0, 5])).toEqual([0]);
+    expect(timing([5, -1])).toEqual([1]);
   });
 
   it('flags unknown animation type', () => {
@@ -164,5 +191,79 @@ describe('lintAnimation', () => {
       })
     );
     expect(issues.some((i) => /Model transform target/.test(i.message))).toBe(true);
+  });
+
+  describe('game rules', () => {
+    const messages = (
+      overrides: Partial<Animation>,
+      character: Partial<EntityData> = {},
+      names?: string[]
+    ) =>
+      lintAnimation(
+        { ...sampleCharacter(), ...character },
+        { type: 'movement', keyframes: [{ duration: 5 }, { duration: 1 }], ...overrides },
+        names
+      ).map(({ severity, message }) => `${severity}: ${message}`);
+
+    it('flags false values that the game reads as true', () => {
+      expect(
+        messages({
+          unbufferable: false,
+          keyframes: [{ duration: 5, interpolate: false }, { duration: 1 }],
+        })
+      ).toEqual([
+        expect.stringContaining('warn: The game applies "unbufferable"'),
+        expect.stringContaining('warn: The game applies "interpolate"'),
+      ]);
+    });
+
+    it('checks the animations that fields name', () => {
+      const animation = {
+        transition: 'fall',
+        cancellable: ['jab', 'airjump1', 'missing'],
+        slid: 'stop',
+      };
+      expect(messages(animation, {}, ['jab'])).toEqual([
+        'warn: "transition" names a missing animation, "fall".',
+        'info: "cancellable" names a missing animation, "missing".',
+      ]);
+      expect(messages(animation, {}, ['jab', 'fall', 'missing'])).toEqual([]);
+      expect(messages(animation)).toEqual([]);
+    });
+
+    it('flags hitbubbles the game never shows or cannot place', () => {
+      expect(
+        messages({
+          keyframes: [
+            { duration: 5, hitbubbles: [{ follow: 2 }] },
+            { duration: 1, hitbubbles: [{ follow: 'head' }] },
+          ],
+        })
+      ).toEqual([
+        expect.stringContaining('warn: Hitbox #0 follows point 2 by number'),
+        expect.stringContaining('warn: The last keyframe is only a destination'),
+      ]);
+      expect(messages({ keyframes: [{ duration: 5 }, { duration: 1, hitbubbles: [] }] })).toEqual(
+        []
+      );
+    });
+
+    it('accepts only bones as follow targets and feet', () => {
+      expect(
+        messages({
+          keyframes: [
+            {
+              duration: 5,
+              hitbubbles: [{ follow: 'head2' }, { follow: 'headbubble' }],
+              footTransforms: { foot: { x: 1 }, paw: { x: 1 } },
+            },
+            { duration: 1 },
+          ],
+        })
+      ).toEqual([
+        expect.stringContaining('"headbubble" not found on character'),
+        'warn: Foot "paw" not found on character.',
+      ]);
+    });
   });
 });

@@ -1,9 +1,6 @@
-/**
- * Bubble finding utilities
- * PERFORMANCE CRITICAL - Called on every mouse move
- */
+/** Finding pose points by name and by position. */
 
-import type { HurtbubbleData, EntityData, Animation } from '../types';
+import type { HurtbubbleData } from '../types';
 
 /**
  * Create a map of hurtbubble names to indices
@@ -18,63 +15,23 @@ export const hbmap = (hbs: readonly HurtbubbleData[]) => {
   return m;
 };
 
-/**
- * Find hurtbubbles under cursor position
- * Returns array of bubble indices sorted by distance (closest first)
- *
- * PERFORMANCE CRITICAL - Minimize allocations and calculations
- *
- * @param _character Entity data (unused, for future use)
- * @param animation Current animation
- * @param keyframe Current keyframe index
- * @param ox Camera offset X
- * @param oy Camera offset Y
- * @param w Canvas width
- * @param h Canvas height
- * @param scale Camera scale
- * @param x Mouse X position
- * @param y Mouse Y position
- * @returns Sorted array of bubble indices
- */
-export const findBubbles = (
-  _character: EntityData,
-  animation: Animation,
-  keyframe: number,
-  ox: number,
-  oy: number,
-  w: number,
-  h: number,
-  scale: number,
+/** Index of the pose point nearest to (x, y) whose circle covers it, or -1.
+ *  `reach` keeps points with little or no radius large enough to grab. */
+export const pickPoint = (
+  pose: readonly number[],
   x: number,
-  y: number
-) => {
-  const bubbles: number[] = [];
-  const dists: number[] = [];
-  const wx = (x - w * (0.5 + ox * 0.5)) / scale;
-  const wy = -(y - h * (0.5 + oy * 0.5)) / scale;
-
-  const hb = animation.keyframes[keyframe]?.hurtbubbles;
-
-  // Return empty array if no hurtbubbles
-  if (!hb || !Array.isArray(hb)) {
-    return bubbles;
-  }
-
-  for (let i = 0; i < hb.length; i = i + 4) {
-    const [hbx, hby, hbr] = [hb[i + 0], hb[i + 1], hb[i + 2]];
-    const dx = hbx - wx;
-    const dy = hby - wy;
-    const sqDist = dx * dx + dy * dy;
-    if (sqDist < hbr * hbr) {
-      bubbles.push(i);
-      dists.push(sqDist);
+  y: number,
+  reach = 0,
+  radiusScale = 1
+): number => {
+  let best = -1;
+  let nearest = Infinity;
+  for (let i = 0; i + 2 < pose.length; i += 4) {
+    const distance = (x - pose[i]) ** 2 + (y - pose[i + 1]) ** 2;
+    if (distance <= Math.max(pose[i + 2] * radiusScale, reach) ** 2 && distance < nearest) {
+      nearest = distance;
+      best = i / 4;
     }
   }
-  if (dists.length < 2) return bubbles;
-  // Schwartzian transform: pair index+dist, sort by dist, extract index.
-  // Avoids O(n²) indexOf lookups inside the comparator.
-  return bubbles
-    .map((index, j) => ({ index, dist: dists[j] }))
-    .sort((a, b) => a.dist - b.dist)
-    .map((entry) => entry.index);
+  return best;
 };

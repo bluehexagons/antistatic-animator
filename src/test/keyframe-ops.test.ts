@@ -3,38 +3,10 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-  cloneHurtbubbles,
-  cloneKeyframe,
-  resolveHitbubbles,
-} from '../animator/operations/keyframe-ops';
-import type { Keyframe, Animation } from '../animator/types';
+import { cloneKeyframe } from '../animator/operations/keyframe-ops';
+import type { Keyframe } from '../animator/types';
 
 describe('Keyframe Operations', () => {
-  describe('cloneHurtbubbles', () => {
-    it('should clone a hurtbubbles array', () => {
-      const original = [0, 10, 5, 0, 0, 0, 5, 0, 0, -10, 5, 0];
-      const cloned = cloneHurtbubbles(original);
-
-      expect(cloned).toEqual(original);
-      expect(cloned).not.toBe(original); // Different reference
-    });
-
-    it('should handle empty array', () => {
-      const cloned = cloneHurtbubbles([]);
-      expect(cloned).toEqual([]);
-    });
-
-    it('should create independent copy', () => {
-      const original = [1, 2, 3, 4];
-      const cloned = cloneHurtbubbles(original);
-
-      cloned[0] = 999;
-      expect(original[0]).toBe(1);
-      expect(cloned[0]).toBe(999);
-    });
-  });
-
   describe('cloneKeyframe', () => {
     it('should clone a simple keyframe', () => {
       const original: Keyframe = {
@@ -122,50 +94,6 @@ describe('Keyframe Operations', () => {
 
       expect((cloned as typeof original).tween).toBe('easeInOut');
       expect((cloned as typeof original).customProp).toBe('test');
-    });
-  });
-
-  describe('resolveHitbubbles', () => {
-    const mockAnimation: Animation = {
-      keyframes: [
-        { duration: 10, hurtbubbles: [0, 0, 5, 0], hitbubbles: [{ x: 0, y: 0, radius: 10 }] },
-        { duration: 10, hurtbubbles: [0, 5, 5, 0], hitbubbles: true },
-        { duration: 10, hurtbubbles: [0, 10, 5, 0], hitbubbles: true },
-        { duration: 10, hurtbubbles: [0, 15, 5, 0] },
-      ],
-    };
-
-    it('should return hitbubbles array when present', () => {
-      const result = resolveHitbubbles(mockAnimation, 0);
-      expect(Array.isArray(result)).toBe(true);
-      expect(result).toEqual([{ x: 0, y: 0, radius: 10 }]);
-    });
-
-    it('should resolve hitbubbles reference to previous keyframe', () => {
-      const result = resolveHitbubbles(mockAnimation, 1);
-      expect(Array.isArray(result)).toBe(true);
-      expect(result).toEqual([{ x: 0, y: 0, radius: 10 }]);
-    });
-
-    it('should resolve chained hitbubbles references', () => {
-      const result = resolveHitbubbles(mockAnimation, 2);
-      expect(Array.isArray(result)).toBe(true);
-      expect(result).toEqual([{ x: 0, y: 0, radius: 10 }]);
-    });
-
-    it('should return null when no hitbubbles present', () => {
-      const result = resolveHitbubbles(mockAnimation, 3);
-      expect(result).toBeNull();
-    });
-
-    it('should handle invalid keyframe index', () => {
-      const result = resolveHitbubbles(mockAnimation, 999);
-      expect(result).toBeNull();
-    });
-
-    it('should handle negative keyframe index', () => {
-      const result = resolveHitbubbles(mockAnimation, -1);
-      expect(result).toBeNull();
     });
   });
 });

@@ -83,6 +83,18 @@ export const mirrorHitbubble = (hb: Hitbubble, perm?: readonly number[]): void =
   }
 };
 
+/** Swap the feet of a `footTransforms` entry. Offsets and rotation follow the facing. */
+const mirrorFeet = (feet: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(feet).map(([name, value]) => {
+      const foot = { ...(value as Record<string, unknown>) };
+      for (const key of ['x', 'rotation']) {
+        if (typeof foot[key] === 'number' && foot[key] !== 0) foot[key] = -foot[key];
+      }
+      return [mirrorName(name), foot];
+    })
+  );
+
 /** Mirror every keyframe of an animation in place. */
 export const mirrorAnimation = (character: EntityData, animation: Animation): void => {
   const perm = mirrorBubblePermutation(character);
@@ -106,6 +118,9 @@ export const mirrorAnimation = (character: EntityData, animation: Animation): vo
     }
     if (Array.isArray(kf.hitbubbles)) {
       for (const hb of kf.hitbubbles) mirrorHitbubble(hb, perm);
+    }
+    if (kf.footTransforms && typeof kf.footTransforms === 'object') {
+      kf.footTransforms = mirrorFeet(kf.footTransforms as Record<string, unknown>);
     }
   }
 };

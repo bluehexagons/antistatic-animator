@@ -8,7 +8,7 @@
 
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { objHas } from '../utils';
-import { multichoice, defaultTypes, excludeProps, valueSuggestions } from '../animator/constants';
+import { multichoice, defaultTypes, excludeProps } from '../animator/constants';
 import { parseJsoncValue } from '../animator/parsing';
 
 export type Value = string | number | boolean | unknown[] | Record<string, unknown> | null;
@@ -25,6 +25,10 @@ interface PropertiesEditorProps {
   hideKeys?: readonly string[];
   /** Keys owned by dedicated controls: hide them and prevent generic additions. */
   managedKeys?: readonly string[];
+  /** Values offered for text fields, by field name. */
+  valueOptions?: Readonly<Record<string, readonly string[]>>;
+  /** Flags that apply whenever they exist, so turning one off removes it. */
+  presenceFlags?: readonly string[];
 }
 
 const inferType = (v: Value): 'string' | 'number' | 'bool' | 'array' | 'object' | 'other' => {
@@ -74,6 +78,8 @@ export const PropertiesEditor: React.FC<PropertiesEditorProps> = ({
   suggestions,
   hideKeys,
   managedKeys,
+  valueOptions,
+  presenceFlags,
 }) => {
   const hidden = useMemo(
     () => new Set([...(hideKeys ?? []), ...(managedKeys ?? [])]),
@@ -144,7 +150,10 @@ export const PropertiesEditor: React.FC<PropertiesEditorProps> = ({
             id={inputId}
             type="checkbox"
             checked={!!v}
-            onChange={(e) => setKey(k, e.target.checked)}
+            onChange={(e) => {
+              if (!e.target.checked && presenceFlags?.includes(k)) removeKey(k);
+              else setKey(k, e.target.checked);
+            }}
           />
         );
       case 'number':
@@ -181,7 +190,7 @@ export const PropertiesEditor: React.FC<PropertiesEditorProps> = ({
           />
         );
       default: {
-        const suggestList = valueSuggestions[k];
+        const suggestList = valueOptions?.[k];
         const listId = suggestList ? `prop-suggest-${editorId}-${k}` : undefined;
         return (
           <>

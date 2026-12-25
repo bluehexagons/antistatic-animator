@@ -27,6 +27,20 @@ describe('UploadStorage', () => {
     await expect(storage.read('stages/ruins.json')).resolves.toBe('{}');
   });
 
+  it('skips model manifests when importing a game folder', async () => {
+    const manifest = new File(['{}'], 'manifest.json');
+    Object.defineProperty(manifest, 'webkitRelativePath', {
+      value: 'antistatic/app/assets/models/high/manifest.json',
+    });
+    const readManifest = vi.spyOn(manifest, 'text');
+    const storage = new UploadStorage();
+
+    await storage.loadFiles([manifest, new File(['{}'], 'fighter.json')]);
+
+    await expect(storage.list()).resolves.toEqual(['fighter.json']);
+    expect(readManifest).not.toHaveBeenCalled();
+  });
+
   it('recognizes standalone JSONC stages after a browser download', async () => {
     const storage = new UploadStorage();
     const stage = '// stage note\n{"name":"Hazard Lab","scene":{"schemaVersion":2}}';

@@ -2,7 +2,6 @@
  * Stage utilities — pure rendering helpers for the SVG stage viewer.
  */
 
-import { objHas } from '../../utils';
 import { hbmap } from '../../animator/rendering/bubble-finder';
 import type { Animation, EntityData, Hitbubble } from '../../animator/types';
 
@@ -33,90 +32,62 @@ export function getCapsulePoints(
   return points.map((n) => n.toFixed(2)).join(' ');
 }
 
+export interface ResolvedHitbubble {
+  x: number;
+  y: number;
+  /** The point it follows, if any. */
+  anchor: { x: number; y: number } | null;
+  /** Where the area it hits starts, when it covers more than its circle. */
+  trail: { x: number; y: number } | null;
+}
+
+const samePoint = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+  Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
+
 /**
- * Resolve a hitbubble's world position, including follow + smear anchors.
+ * Resolve a hitbubble's position and the trail it sweeps, in the pose's units.
+ *
+ * The game hits along the line from where the hitbubble was one frame earlier.
+ * A keyframe's first frame starts from the authored `smear` instead, and so does
+ * the animation's second. The smear's own `follow` point is read one frame earlier.
  */
 export function resolveHitbubble(
   hb: Hitbubble,
   character: EntityData,
-  hurtbubbles: number[] | null
-): {
-  x: number;
-  y: number;
-  anchorX: number;
-  anchorY: number;
-  hasAnchor: boolean;
-  smearX: number;
-  smearY: number;
-  smearAnchorX: number;
-  smearAnchorY: number;
-  hasSmear: boolean;
-  smearAnchorPresent: boolean;
-} {
-  let x = hb.x ?? 0;
-  // Hitbubble authored Y is inverted by Hitbubble's runtime constructor.
-  let y = -(hb.y ?? 0);
-  let anchorX = 0;
-  let anchorY = 0;
-  let hasAnchor = false;
-  const smear = hb.smear === true ? { follow: hb.follow, x: hb.x, y: hb.y } : hb.smear;
-  let smearX = smear?.x ?? hb.x ?? 0;
-  let smearY = -(smear?.y ?? hb.y ?? 0);
-  let hasSmear = !!hb.smear;
-  let smearAnchorX = 0;
-  let smearAnchorY = 0;
-  let smearAnchorPresent = false;
-  const map = hbmap(character.hurtbubbles);
-  const followIndex = (follow: string | number | undefined) =>
-    typeof follow === 'number' ? follow : follow === undefined ? undefined : map.get(follow);
-
-  if (hurtbubbles && objHas(hb, 'follow')) {
-    const idx = followIndex(hb.follow);
-    if (idx !== undefined && idx !== 0) {
-      const b = character.hurtbubbles[Math.abs(idx) - 1];
-      if (b) {
-        const base = 4 * (idx > 0 ? b.i1 : b.i2);
-        anchorX = hurtbubbles[base] ?? 0;
-        anchorY = hurtbubbles[base + 1] ?? 0;
-        x += anchorX;
-        y += anchorY;
-        hasAnchor = true;
-      }
-    }
-  }
-  if (hurtbubbles && hasSmear) {
-    if (smear?.follow) {
-      const idx = followIndex(smear.follow);
-      if (idx !== undefined && idx !== 0) {
-        const b = character.hurtbubbles[Math.abs(idx) - 1];
-        if (b) {
-          const base = 4 * (idx > 0 ? b.i1 : b.i2);
-          smearAnchorX = hurtbubbles[base] ?? 0;
-          smearAnchorY = hurtbubbles[base + 1] ?? 0;
-          smearX += smearAnchorX;
-          smearY += smearAnchorY;
-          smearAnchorPresent = true;
-        }
-      }
-    } else if (hasAnchor) {
-      smearX += anchorX;
-      smearY += anchorY;
-    }
-  }
-
-  return {
-    x,
-    y,
-    anchorX,
-    anchorY,
-    hasAnchor,
-    smearX,
-    smearY,
-    smearAnchorX,
-    smearAnchorY,
-    hasSmear,
-    smearAnchorPresent,
+  pose: readonly number[] | null,
+  previousPose: readonly number[] | null = null,
+  keyframe = 0,
+  tick = 0
+): ResolvedHitbubble {
+  const names = hbmap(character.hurtbubbles);
+  const pointAt = (follow: unknown, from: readonly number[] | null) => {
+    const index = typeof follow === 'number' ? follow : names.get(String(follow));
+    const bone = index && character.hurtbubbles[Math.abs(index) - 1];
+    if (!bone || !from) return null;
+    const base = 4 * (index > 0 ? bone.i1 : bone.i2);
+    return { x: from[base] ?? 0, y: from[base + 1] ?? 0 };
   };
+  // Y points up, as it does in the pose. The game negates both while loading.
+  const place = (anchor: { x: number; y: number } | null, x = 0, y = 0) => ({
+    x: (anchor?.x ?? 0) + x,
+    y: (anchor?.y ?? 0) + y,
+  });
+
+  // Only a smear can follow a point by number. The game looks this one up by name.
+  const follow = typeof hb.follow === 'string' ? hb.follow : undefined;
+  const anchor = pointAt(follow, pose);
+  const at = place(anchor, hb.x, hb.y);
+  let trail: { x: number; y: number } | null = null;
+  const sweepsFrom = Math.max(keyframe === 0 ? 2 : 1, (hb.start ?? 0) + 1);
+  if (tick >= sweepsFrom && previousPose) {
+    trail = place(pointAt(follow, previousPose), hb.x, hb.y);
+  } else if (hb.smear) {
+    const smear = hb.smear === true ? { follow: hb.follow, x: hb.x, y: hb.y } : hb.smear;
+    trail = smear.follow
+      ? place(pointAt(smear.follow, previousPose ?? pose), smear.x, smear.y)
+      : place(anchor, smear.x ?? hb.x, smear.y ?? hb.y);
+  }
+  return { ...at, anchor, trail: trail && !samePoint(trail, at) ? trail : null };
 }
 
 /**
@@ -141,16 +112,11 @@ export function hitbubblesForKeyframe(animation: Animation, keyframe: number): H
   }
 
   const result = source ? source.map((hb) => ({ ...hb })) : [];
-  if (current.hitbubbles === true && source) {
-    const previousDuration = animation.keyframes
-      .slice(0, keyframe)
-      .reverse()
-      .find((item) => Array.isArray(item.hitbubbles))?.duration;
-    const duration = current.duration ?? 0;
+  if (current.hitbubbles === true) {
+    // A continuation lasts its whole keyframe, whatever window it continues.
     for (const hb of result) {
-      const sourceDuration = previousDuration || duration || 1;
-      hb.start = (duration * (hb.start || 0)) / sourceDuration;
-      hb.end = (duration * (hb.end || sourceDuration)) / sourceDuration;
+      delete hb.start;
+      delete hb.end;
       hb.smear = { follow: hb.follow, x: hb.x, y: hb.y };
     }
   }

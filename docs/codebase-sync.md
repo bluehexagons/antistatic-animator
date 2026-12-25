@@ -2,18 +2,26 @@
 
 ## Current baseline
 
-Checked 2026-12-24 against:
+Checked 2026-12-25 against:
 
-- Antistatic repository: `7c4ac7e50` (`main`, package `0.11.0`)
-- Easing dependency: `v0.5.1` (the immutable version used by both packages)
+- Antistatic repository: `268f45ea0` (`main`, package `0.11.0`)
+- Easing dependency: `v0.6.0` (the immutable version used by both packages)
 - Reference paths: `../antistatic/app/src/game/animation.ts`,
   `../antistatic/app/src/game/bubbles.ts`, `../antistatic/app/src/game/stage.ts`,
   and `../antistatic/docs/schemas/stage.schema.json`
 
 The Animator maintains Antistatic's schema-v2 stage authoring contract.
-Animation enum names, hurtbubble states, hitbubble types, and hitbubble flag
-bits match the current game sources. Recent animation lifecycle and stage
-runtime changes do not change these authoring contracts.
+`npm run check:game` compares the two repositories:
+
+- **File format and preview rules.** Enum values, flags, handler fields,
+  presence-based fields, Sakurai angles and the stage schema are checked
+  against the checkout. Handler references in fighter files are checked
+  against the game's registrations.
+- **Fighter previews.** It steps the game's own animation code through every
+  animation of every fighter, facing right in the air. Bones, radii, hitbubble
+  counts, positions and trails must match the animator's on every frame.
+- **Game files.** Every fighter and stage passes the animator's checks, and saving
+  it unchanged gives the same bytes.
 
 ## Parity Implemented
 
@@ -21,9 +29,25 @@ runtime changes do not change these authoring contracts.
   excludes its duration from the playable timeline.
 - Pose preview resolves omitted poses and interpolates across intervening
   keyframes using the runtime sample offset and easing.
-- Hitbubble preview converts authored Y coordinates, expands `smear: true`,
-  respects active `start` / `end` windows, and previews continuation / `next`
-  hitbubbles without changing source data.
+- The game places a held or thrown opponent at the last point of the pose. While
+  an animation has `interact`, that point is labelled `held`, can be dragged, and
+  is asked for when a pose only has the bones' points.
+- Hitbubbles use the pose's axes, so a positive `y` is above the bone. Their
+  active windows, continuations and `next` copies match the game's without
+  changing source data. A continuation lasts its whole keyframe.
+- A hitbubble's trail starts where it was one frame earlier. The authored `smear`
+  applies on a keyframe's first frame, and on the animation's second.
+- Radii are drawn at the size the game gives them, using `skeletonScale` and
+  `bubbleScale`. The shield uses its own position and size rules.
+- Poses with different numbers of points tween the points they share.
+- Model transforms use the same frame offset as poses, and honour `interpolate`.
+- The knockback arrow of a `sakurai` hit shows the ground and air angles for its
+  damage. A hitbubble's color comes from `color`, `effect` or its type.
+- The game applies some flags, such as `interpolate`, whenever they exist, even as
+  `false`. Unchecking one removes it, and the linter reports any set to `false`.
+- The linter checks the animations a fighter's fields name, and follow targets,
+  which must be bones.
+- Mirroring an animation swaps `footTransforms` between the feet.
 - Easing choices come from the same named-curve registry as the engine.
 - Stage collision tracks move linked visual models with the collision segment,
   keeping their authored offset from it.
@@ -69,16 +93,22 @@ mesh transforms, material emission, or illumination.
 
 ## Known Gaps
 
-- The viewport is intentionally an SVG authoring proxy. A 3D renderer is not on
-  the project roadmap; in-game feedback should come from live updates instead.
+- The viewport uses an SVG authoring preview. Live updates let you see edits
+  with the game's renderer.
 - Audio fields can be edited but audio assets are not discovered or played.
-- Runtime handler functions are not executed in the editor. Handler validation
-  remains advisory because character-specific handlers are loaded by the game.
+- Runtime handler functions are evaluated by the game. The editor suggests the
+  names already used in each handler field of the open animation file and
+  accepts new names as text.
+- Inverse kinematics is not previewed. On the ground, the game moves the feet to
+  meet the floor, and the body and hitbubbles attached to them follow.
 - Live stage previews update visuals only. Collision, hazards and wind need a
   game restart; see [live updates](live-updates.md).
 - Stage `autoplay`, `randomStart`, and some runtime lighting/material transforms
   are preserved but not fully simulated. The preview does not move the mirrored
   copy of an animated segment on a symmetric stage.
+- Mesh material files are not read. Loading fails in the game when a stage makes a
+  slot translucent, through `opacity` or a palette color's alpha, when its mesh
+  gives that slot a `procedural_surface`. The editor cannot warn about this.
 - Stage wind zones remain JSON-authored and preserved; dedicated inspector and
   viewport controls remain future work.
 - JSONC saves preserve untouched document structure. Adding, removing, or
@@ -89,9 +119,17 @@ mesh transforms, material emission, or illumination.
 
 When Antistatic changes animation or stage authoring data:
 
-1. Compare the relevant runtime loader and schema files with this repository.
-2. Copy only small, clearly separated MIT/Apache-compatible helpers when needed.
+1. Use the neighboring game checkout as the reference. Run `npm run check:game`
+   or pass another checkout with `npm run check:game -- /path/to/antistatic`.
+2. Load game content from the user's installation or checkout. Use original
+   fixtures for tests and demos. Keep game data, assets and generated extracts
+   out of the animator repository and its builds.
 3. Add a focused test for each changed runtime rule and update this document's
    baseline and date.
-4. Run `npm run type-check`, `npm run lint`, `npm run test:run`, and
-   `npm run build`.
+4. Run `npm run check`.
+
+The checked-in stage types and JSON Schema describe the authoring format and
+are shared with the maintainer's permission under MIT (see
+[`src/stage/LICENSE.md`](../src/stage/LICENSE.md)). The model transform helper
+adapts the game's MIT-licensed `app/src/game/hurtbubble-model-transforms.ts`
+for the editor.

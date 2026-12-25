@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { packFlags, unpackFlags, flagsToNames, HitbubbleFlags } from '../animator/schema';
+import {
+  packFlags,
+  unpackFlags,
+  flagsToNames,
+  HitbubbleFlags,
+  sakuraiAngle,
+} from '../animator/schema';
 
 describe('hitbubble flag helpers', () => {
   it('packFlags/unpackFlags round-trip', () => {
@@ -34,5 +40,14 @@ describe('hitbubble flag helpers', () => {
   it('every flag bit is distinct', () => {
     const bits = HitbubbleFlags.map((f) => f.bit);
     expect(new Set(bits).size).toBe(bits.length);
+  });
+});
+
+describe('sakurai angle', () => {
+  it('is fixed in the air and rises with damage on the ground', () => {
+    expect(sakuraiAngle(5, true)).toBe(45);
+    expect([10, 32, 38, 44, 90].map((damage) => sakuraiAngle(damage, false))).toEqual([
+      0, 0, 22, 44, 44,
+    ]);
   });
 });

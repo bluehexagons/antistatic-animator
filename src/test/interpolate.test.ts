@@ -2,9 +2,9 @@
  * Tests for pose interpolation between keyframes.
  */
 
-import { describe, it, expect, vi } from 'vitest';
-import { interpolatedPose } from '../animator/operations/interpolate';
-import type { Animation } from '../animator/types';
+import { describe, it, expect } from 'vitest';
+import { interpolatedPose, previousPose } from '../animator/operations/interpolate';
+import type { Animation, Keyframe } from '../animator/types';
 
 const animationWithInterpolate = (interpolate: boolean, tween?: string): Animation => ({
   type: 'movement',
@@ -56,26 +56,47 @@ describe('interpolatedPose', () => {
     expect(pose).toBe(anim.keyframes[0].hurtbubbles);
   });
 
-  it('skips interpolation when hurtbubble lengths differ between keyframes', () => {
-    const anim: Animation = {
-      type: 'movement',
+  it('tweens the points two poses share when their lengths differ', () => {
+    const short = [0, 0, 1, 1];
+    const long = [11, 22, 12, 2, 15, 25, 6, 1];
+    const halfway = (from: number[], to: number[]) =>
+      interpolatedPose(
+        {
+          keyframes: [
+            { duration: 10, interpolate: true, hurtbubbles: from },
+            { duration: 10, hurtbubbles: to },
+          ],
+        },
+        0,
+        4.5
+      );
+    expect(halfway(short, long)).toEqual([5.5, 11, 6.5, 1]);
+    expect(halfway(long, short)).toEqual([5.5, 11, 6.5, 2, 15, 25, 6, 1]);
+  });
+
+  it('starts from the previous frame whenever `interpolate` is present', () => {
+    const animation = (second: Partial<Keyframe>): Animation => ({
       keyframes: [
-        { duration: 10, interpolate: true, hurtbubbles: [0, 0, 1, 1] },
-        { duration: 10, hurtbubbles: [10, 20, 5, 1, 15, 25, 6, 1] },
+        { duration: 1, hurtbubbles: [0, 0, 1, 1] },
+        { duration: 1, hurtbubbles: [10, 0, 1, 1], ...second },
+        { duration: 1, hurtbubbles: [20, 0, 1, 1] },
+      ],
+    });
+    expect(interpolatedPose(animation({}), 1, 0)?.[0]).toBe(15);
+    expect(interpolatedPose(animation({ interpolate: false }), 1, 0)?.[0]).toBe(12.5);
+  });
+
+  it('finds the pose one frame earlier across keyframes', () => {
+    const animation: Animation = {
+      keyframes: [
+        { duration: 3, hurtbubbles: [0, 0, 1, 1] },
+        { duration: 3, hurtbubbles: [8, 0, 1, 1] },
+        { duration: 1, hurtbubbles: [8, 0, 1, 1] },
       ],
     };
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      const pose = interpolatedPose(anim, 0, 5);
-      expect(pose).toBe(anim.keyframes[0].hurtbubbles);
-      expect(pose?.length).toBe(4);
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining('hurtbubble count (4) differs from target keyframe (8)')
-      );
-    } finally {
-      warn.mockRestore();
-    }
+    expect(previousPose(animation, 0, 0)).toBeNull();
+    expect(previousPose(animation, 0, 1)).toEqual(interpolatedPose(animation, 0, 0));
+    expect(previousPose(animation, 1, 0)).toEqual(interpolatedPose(animation, 0, 2));
   });
 
   it('holds omitted poses and uses the terminal keyframe as the destination', () => {

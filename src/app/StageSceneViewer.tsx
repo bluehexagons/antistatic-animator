@@ -138,14 +138,13 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
       }
       case 'pointLight': {
         const item = stage.scene.effects?.pointLights?.find((value) => value.id === target.id);
-        if (item?.emissionSource) {
+        const source = item?.emissionSource;
+        if (source) {
           const model = stage.scene.models?.find(
-            (value) => value.id.trim() === item.emissionSource.model.trim()
+            (value) => value.id.trim() === source.model.trim()
           );
           const transform = model && stageSourceTransform(model);
-          return transform
-            ? [transform.forward(item.emissionSource.localPosition ?? [0, 0, 0])]
-            : [];
+          return transform ? [transform.forward(source.localPosition ?? [0, 0, 0])] : [];
         }
         return item ? [[...(item.position ?? [0, 0, 0])]] : [];
       }
@@ -232,14 +231,15 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
       }
       case 'pointLight': {
         const item = stage.scene.effects?.pointLights?.find((value) => value.id === target.id);
+        const source = item?.emissionSource;
         if (
-          item?.emissionSource &&
+          source &&
           handle === 'source-offset' &&
           positions[0] &&
-          dragRef.current.sourceModel === item.emissionSource.model
+          dragRef.current.sourceModel === source.model
         ) {
           const model = stage.scene.models?.find(
-            (value) => value.id.trim() === item.emissionSource.model.trim()
+            (value) => value.id.trim() === source.model.trim()
           );
           const transform = model && stageSourceTransform(model);
           if (transform) {
@@ -247,13 +247,13 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
             const angle = preview.rotations.get(model!.id) ?? 0;
             const c = Math.cos(angle),
               s = Math.sin(angle);
-            item.emissionSource.localPosition = transform
+            source.localPosition = transform
               .inverse([start[0] + c * dx + s * dy, start[1] - s * dx + c * dy, start[2]])
               .map(tidy) as Vec3;
           }
         } else if (item && handle === 'light-range')
           item.range = Math.max(0.0001, tidy(values[0] + dx / 0.12));
-        else if (item && handle === 'move' && !item.emissionSource && positions[0])
+        else if (item && handle === 'move' && !source && positions[0])
           item.position = move3(positions[0] as Vec3);
         break;
       }
@@ -433,6 +433,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
           const position =
             preview.models.get(model.id) ?? modelPositionToWorld(model.position ?? [0, 0, 0]);
           const dimensions = modelHalfExtents(model);
+          const { size } = model;
           const active = selected(selection, 'model', model.id);
           const emissions = (
             stageMaterialSlots(stage, model).length ? stageMaterialSlots(stage, model) : ['']
@@ -491,7 +492,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
                 {!model.primitive ? ' · imported mesh proxy' : ''}
                 {emitting ? ` · emission ×${Number(emission.emissiveStrength.toFixed(2))}` : ''}
               </text>
-              {active && model.size && (
+              {active && size && (
                 <rect
                   x={toX(position[0] + dimensions[0]) - 5}
                   y={toY(position[1] + dimensions[1]) - 5}
@@ -500,9 +501,9 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
                   className="stageResizeHandle"
                   onPointerDown={(event) =>
                     beginObjectDrag(event, { kind: 'model', id: model.id }, 'model-size', [
-                      Math.abs(model.size[0]),
-                      Math.abs(model.size[1]),
-                      Math.abs(model.size[2]),
+                      Math.abs(size[0]),
+                      Math.abs(size[1]),
+                      Math.abs(size[2]),
                     ])
                   }
                 />

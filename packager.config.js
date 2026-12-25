@@ -1,13 +1,16 @@
-const { name, version } = require('./package.json');
+import pkg from './package.json' with { type: 'json' };
 
-module.exports = {
+const { name, version } = pkg;
+
+export default {
   name,
   executableName: name,
   appVersion: version,
   // Uncomment and add icon when available
   // icon: './assets/icon',
   ignore: [
-    /^\/src/,
+    /^\/(?:src|scripts|public)(?:\/|$)/,
+    /^\/index\.html$/,
     /^\/\.git/,
     /^\/\.vscode/,
     /^\/\.github/,
@@ -16,14 +19,13 @@ module.exports = {
     /^\/release/,
     /^\/releases/,
     /tsconfig\.json/,
-    /vite\.config\.m?ts/,
-    /eslint\.config\.mjs/,
-    /\.prettierrc\.json/,
+    /^\/(?:vite|vitest|rolldown)\.config\.\w+$/,
+    /^\/\.(?:oxfmtrc|oxlintrc)\.json$/,
+    /^\/\.(?:husky|npmrc|nvmrc|nojekyll)/,
     /packager\.config\.js/,
     /\.gitignore/,
     /readme\.md/i,
     /^\/docs(?:\/|$)/,
-    /^\/src\/test(?:\/|$)/,
     /^\/AGENTS\.md$/i,
     /^\/package-lock\.json$/i,
   ],

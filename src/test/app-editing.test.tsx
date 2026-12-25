@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 /** Edits, undo and saving through the whole editor, with real storage behind it. */
 
 import { act } from 'react';

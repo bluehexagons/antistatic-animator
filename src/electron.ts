@@ -7,7 +7,7 @@ import { AntistaticProcessManager } from './runtime/antistatic';
 import { writeFileAtomic } from './storage/atomic-write';
 
 const antistatic = new AntistaticProcessManager();
-const applicationUrl = pathToFileURL(path.join(__dirname, 'index.html')).href;
+const applicationUrl = pathToFileURL(path.join(import.meta.dirname, 'index.html')).href;
 
 type StorageResponse<T> = { ok: true; value: T } | { ok: false; error: string };
 type StorageIpcEvent = Electron.IpcMainEvent | Electron.IpcMainInvokeEvent;
@@ -144,7 +144,7 @@ function createWindow() {
     width: Math.min(1440, workArea.width),
     height: Math.min(900, workArea.height),
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(import.meta.dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -172,7 +172,7 @@ function createWindow() {
     closeStorageWatchers(win.webContents);
     storageRoots.delete(win.webContents.id);
   });
-  win.loadFile(path.join(__dirname, 'index.html'));
+  win.loadFile(path.join(import.meta.dirname, 'index.html'));
 }
 
 ipcMain.handle('showOpenDialog', (event, config) => {

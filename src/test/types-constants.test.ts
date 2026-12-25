@@ -3,7 +3,13 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { multichoice, defaultTypes, excludeProps } from '../animator/constants';
+import {
+  multichoice,
+  defaultTypes,
+  excludeProps,
+  handlerSuggestions,
+  valueSuggestions,
+} from '../animator/constants';
 import type { Keyframe, Animation, HurtbubbleData, Hitbubble } from '../animator/types';
 
 describe('Constants', () => {
@@ -22,6 +28,31 @@ describe('Constants', () => {
     it('should have default tween value in choices', () => {
       const { default: defaultTween, choices } = multichoice.tween;
       expect(choices).toContain(defaultTween);
+    });
+  });
+
+  describe('valueSuggestions', () => {
+    it("offers the handlers and animations in the character's own file", () => {
+      const handlers = handlerSuggestions({
+        jab: {
+          start: 'spinUp',
+          keyframes: [
+            { duration: 1, hitbubbles: [{ if: '!charged', onHit: 'spark' }] },
+            { duration: 1, hitbubbles: true, end: 'dash' },
+          ],
+        },
+      });
+      expect(handlers).toEqual({
+        start: ['spinUp'],
+        end: ['dash'],
+        if: ['!charged'],
+        onHit: ['spark'],
+      });
+
+      const options = valueSuggestions(handlers, ['jab', 'idle']);
+      expect(options.start).toEqual(['spinUp']);
+      expect(options.transition).toEqual(['tilt', 'jab', 'idle']);
+      expect(valueSuggestions({}, []).start).toBeUndefined();
     });
   });
 

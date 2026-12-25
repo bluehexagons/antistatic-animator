@@ -1,9 +1,9 @@
-const fs = require('node:fs');
-const path = require('node:path');
+import fs from 'node:fs';
+import path from 'node:path';
 
-const distDirectory = path.join(__dirname, '..', 'dist');
+const distDirectory = path.join(import.meta.dirname, '..', 'dist');
 const indexHtml = fs.readFileSync(path.join(distDirectory, 'index.html'), 'utf8');
-const assetsDirectory = path.join(__dirname, '..', 'dist', 'assets');
+const assetsDirectory = path.join(distDirectory, 'assets');
 const forbiddenJavaScript = [
   { pattern: /\beval\s*\(/, label: 'eval(...)' },
   { pattern: /\b(?:new\s+)?Function\s*\(/, label: 'Function(...) constructor' },

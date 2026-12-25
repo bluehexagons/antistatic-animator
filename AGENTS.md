@@ -8,12 +8,18 @@ This is an Electron + React + TypeScript animator for fighting-game hitboxes and
 
 Development environments commonly have related repositories checked out next to this one:
 
-- `../antistatic`: the main Antistatic game repo. This is private/closed-source, although release downloads include unobfuscated transpiled JavaScript. It is acceptable to copy small pieces into this repo when needed, but keep borrowed code clearly separated for maintenance and check with the maintainer before copying anything large.
+- `../antistatic` is the main Antistatic game repo. Use the neighboring checkout
+  to look up game behavior and run `npm run check:game`. Load game content from
+  the installation or checkout that the user opens when a feature needs it.
+  Do not copy game data, asset files, or generated extracts into this project.
+  When a small code helper is needed, check its license and document its
+  source. Get the maintainer's approval and document the reason before
+  bringing in a larger piece.
 - `../antistatic-translations`: translation data and strings from Antistatic. This tool does not support translations directly, but the repo is useful as a reference.
 - `../easing`: the `@bluehexagons/easing` package. Check the main Antistatic repo for how it is imported when matching engine behavior.
 - `../trace`: the trace language used for in-game color math.
 
-Check each sister repository's license before borrowing code or data.
+Check each sister repository's license before borrowing code.
 Translations use CC-BY-SA-4.0; the listed easing and Trace packages use
 Apache-2.0 and MIT respectively.
 
@@ -29,7 +35,7 @@ Apache-2.0 and MIT respectively.
   Diagnose CachyOS with `basaltw local cachyos-doctor --json`, or Debian with
   `basaltw agent doctor --capability development --json`, when host tooling is
   suspect. Repository checks remain authoritative and work without Basaltwater.
-- `npm ci`: install locked dependencies. Requires Node `>=24.0.0`.
+- `npm ci`: install locked dependencies. `.nvmrc` selects Node 26; `>=24.0.0` works.
 - Select `.nvmrc` with `nvm use` before npm commands. On Basaltwater,
   `basaltw node exec -- npm run check` selects the project runtime without
   changing the host default; `basaltw node install` installs a missing pin and
@@ -38,7 +44,8 @@ Apache-2.0 and MIT respectively.
 - `npm run check`: run the complete local and CI validation gate.
 - `npm run dev`: start the Vite dev server for browser development.
 - `npm run dev:electron`: build all targets, then launch Electron.
-- `npm run build`: build Electron main, preload, and renderer bundles.
+- `npm run build`: build the renderer with Vite, and Electron's main and preload
+  bundles with Rolldown.
 - `npm start`: run Electron from the current `dist/` output.
 - `npm run type-check`: run TypeScript validation without emitting files.
 - `npm run lint`: run Oxlint over `src/` with warnings denied.
@@ -49,11 +56,12 @@ Apache-2.0 and MIT respectively.
 
 ## Coding Style & Naming Conventions
 
-Use TypeScript and React function components. Keep domain operations in `src/animator/operations/` and UI behavior in `src/app/` unless shared by design. Follow existing file naming: components use `PascalCase.tsx`, hooks use `hooks.ts`, and tests mirror feature names such as `keyframe-ops.test.ts`. Formatting and linting use Oxfmt and Oxlint. Prefix intentionally unused parameters with `_`. Avoid `any`; it warns and should have a clear reason.
+Use strict TypeScript and React function components. Keep domain operations in `src/animator/operations/` and UI behavior in `src/app/` unless shared by design. Follow existing file naming: components use `PascalCase.tsx`, hooks use `hooks.ts`, and tests mirror feature names such as `keyframe-ops.test.ts`. Formatting and linting use Oxfmt and Oxlint. Prefix intentionally unused parameters with `_`. Avoid `any`; it warns and should have a clear reason.
 
 ## Testing Guidelines
 
-Vitest is configured with `happy-dom` and `src/test/setup.ts`. Add tests under
+Vitest runs in plain Node with `src/test/setup.ts`. Start a file that needs a DOM
+with `// @vitest-environment happy-dom`. Add tests under
 `src/test/` for reducer changes, animator operations, storage behavior,
 rendering smoke coverage, and schema/lint logic. Prefer focused tests for public
 helpers or user-visible behavior. Run `npm run check` before publishing changes.

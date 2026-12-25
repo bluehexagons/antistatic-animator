@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import React, { act, useState, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

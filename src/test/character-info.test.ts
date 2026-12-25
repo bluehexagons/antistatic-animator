@@ -3,6 +3,9 @@ import {
   namedBubbleAliases,
   bubbleLabels,
   boneModelLabel,
+  heldPoint,
+  radiusScales,
+  shieldCapsule,
 } from '../animator/rendering/character-info';
 import type { EntityData } from '../animator/types';
 
@@ -39,6 +42,17 @@ describe('namedBubbleAliases', () => {
     expect(aliases.has(NaN)).toBe(false);
     // "name" is not a *bubble key
     expect([...aliases.values()].flat()).not.toContain('name');
+  });
+});
+
+describe('heldPoint', () => {
+  const pose = (points: number) => Array.from({ length: points * 4 }, () => 0);
+
+  it('is the point after the bones while holding or throwing', () => {
+    const holding = { interact: 'holding', keyframes: [] };
+    expect(heldPoint(character, holding, pose(7))).toBe(6);
+    expect(heldPoint(character, holding, pose(6))).toBe(-1);
+    expect(heldPoint(character, { keyframes: [] }, pose(7))).toBe(-1);
   });
 });
 
@@ -118,5 +132,30 @@ describe('mirrorBubblePermutation', () => {
     };
     const perm = mirrorBubblePermutation(char);
     expect(perm[2]).toBe(2);
+  });
+});
+
+describe('game scales', () => {
+  it('leaves radii alone without a skeleton or bubble scale', () => {
+    expect(radiusScales(character)).toEqual({ hurt: 1, hit: 1 });
+  });
+
+  it('sizes radii against positions the game has scaled', () => {
+    const scaled = { ...character, skeletonScale: 4, bubbleScale: 2 };
+    expect(radiusScales(scaled)).toEqual({ hurt: 0.5, hit: 0.5 });
+  });
+
+  it('places the shield in unscaled units and grows it with the skeleton', () => {
+    const shield = {
+      ...character,
+      skeletonScale: 4,
+      shieldX: 4,
+      shieldY: 8,
+      shieldX2: -4,
+      shieldY2: 12,
+      shieldMinSize: 10,
+      shieldGrowth: 5,
+    };
+    expect(shieldCapsule(shield)).toEqual({ x: 1, y: 2, x2: -1, y2: 3, radius: 32 });
   });
 });

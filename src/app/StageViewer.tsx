@@ -11,7 +11,7 @@
  *    toggle members; drag/nudge the group together
  *  - a grid + ground reference line
  *  - hurtbubble tint by HurtbubbleState (armor/intangible/etc.)
- *  - hitbubble tint by HitbubbleType + smear trails + knockback gizmo
+ *  - hitbubble tint by HitbubbleType + the area each sweeps + knockback gizmo
  *  - z-axis tinting (front warmer / back cooler) using bone.z
  *  - onion-skin ghosts, bone-name labels, and a shield overlay
  */
@@ -19,10 +19,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Animation, EntityData, Hitbubble } from '../animator/types';
 import { objHas } from '../utils';
-import { bubbleLabels } from '../animator/rendering/character-info';
+import { pickPoint } from '../animator/rendering/bubble-finder';
+import {
+  bubbleLabels,
+  heldLabel,
+  heldPoint,
+  radiusScales,
+  shieldCapsule,
+} from '../animator/rendering/character-info';
 import type { CameraState } from '../animator/context/AnimatorContext';
 import { HitbubbleColors, HurtbubbleStateById, HurtbubbleStateId } from '../animator/schema';
-import { interpolatedPose } from '../animator/operations/interpolate';
+import { interpolatedPose, previousPose } from '../animator/operations/interpolate';
 import { HURTBUBBLE_MODEL_TRANSFORM_FIELDS } from '../animator/operations/model-transforms';
 import {
   interpolatedModelTransformFrame,
@@ -61,6 +68,8 @@ export interface StageViewerProps {
 }
 
 const ZOOM_LIMITS = [0.25, 40] as const;
+/** Radius in pixels that every point can be grabbed within. */
+const smallestTarget = 5;
 
 interface Size {
   w: number;
@@ -146,13 +155,21 @@ export const StageViewer: React.FC<StageViewerProps> = ({
   );
 
   const kf = animation.keyframes[keyframe];
-  /** Authoritative pose for editing operations (drag, pick). */
+  /** The pose that edits change. */
   const hurtbubbles = kf?.hurtbubbles && Array.isArray(kf.hurtbubbles) ? kf.hurtbubbles : null;
   /** Displayed pose, possibly interpolated toward the next keyframe. */
   const displayPose = useMemo(
     () => interpolatedPose(animation, keyframe, tick),
     [animation, keyframe, tick]
   );
+  /** The pose as drawn. The pointer finds points here, where the user sees them. */
+  const drawnPose = displayPose ?? hurtbubbles;
+  /** The pose one frame earlier, where this frame's attacks sweep from. */
+  const priorPose = useMemo(
+    () => previousPose(animation, keyframe, tick),
+    [animation, keyframe, tick]
+  );
+  const radii = useMemo(() => radiusScales(character), [character]);
   const modelTransforms = useMemo(
     () => interpolatedModelTransformFrame(animation, character, keyframe, tick),
     [animation, character, keyframe, tick]
@@ -184,22 +201,13 @@ export const StageViewer: React.FC<StageViewerProps> = ({
 
   const pickBubbleAt = useCallback(
     (worldX: number, worldY: number): number => {
-      if (!hurtbubbles) return -1;
-      let best = -1;
-      let bestDist = Infinity;
-      for (let i = 0; i < hurtbubbles.length; i += 4) {
-        const bx = hurtbubbles[i];
-        const by = hurtbubbles[i + 1];
-        const br = hurtbubbles[i + 2];
-        const d2 = (worldX - bx) ** 2 + (worldY - by) ** 2;
-        if (d2 <= br * br && d2 < bestDist) {
-          bestDist = d2;
-          best = i / 4;
-        }
-      }
-      return best;
+      if (!hurtbubbles || !drawnPose) return -1;
+      const reach = smallestTarget / camera.scale;
+      const drawn = pickPoint(drawnPose, worldX, worldY, reach, radii.hurt);
+      // The ring around a selected point stays at its authored position.
+      return drawn >= 0 ? drawn : pickPoint(hurtbubbles, worldX, worldY, reach, radii.hurt);
     },
-    [hurtbubbles]
+    [drawnPose, hurtbubbles, camera.scale, radii]
   );
 
   const pickHitbubbleAt = useCallback(
@@ -208,8 +216,8 @@ export const StageViewer: React.FC<StageViewerProps> = ({
       let best = -1;
       let bestDist = Infinity;
       for (let i = 0; i < hitbubbles.length; i++) {
-        const resolved = resolveHitbubble(hitbubbles[i], character, hurtbubbles);
-        const r = hitbubbles[i].radius ?? 0;
+        const resolved = resolveHitbubble(hitbubbles[i], character, drawnPose);
+        const r = (hitbubbles[i].radius ?? 0) * radii.hit;
         const d2 = (worldX - resolved.x) ** 2 + (worldY - resolved.y) ** 2;
         if (d2 <= r * r && d2 < bestDist) {
           bestDist = d2;
@@ -218,7 +226,7 @@ export const StageViewer: React.FC<StageViewerProps> = ({
       }
       return best;
     },
-    [hitbubbles, character, hurtbubbles, showHitboxes]
+    [hitbubbles, character, drawnPose, showHitboxes, radii]
   );
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -382,11 +390,11 @@ export const StageViewer: React.FC<StageViewerProps> = ({
           setGroupSel(new Set());
           onSelectBubble(-1);
         }
-      } else if (hurtbubbles) {
+      } else if (hurtbubbles && drawnPose) {
         const picked = new Set<number>(drag.marqueeStart.additive ? groupSel : []);
-        for (let i = 0; i < hurtbubbles.length; i += 4) {
-          const bx = hurtbubbles[i];
-          const by = hurtbubbles[i + 1];
+        for (let i = 0; i < drawnPose.length; i += 4) {
+          const bx = drawnPose[i];
+          const by = drawnPose[i + 1];
           if (bx >= minX && bx <= maxX && by >= minY && by <= maxY) picked.add(i / 4);
         }
         setGroupSel(picked);
@@ -453,7 +461,7 @@ export const StageViewer: React.FC<StageViewerProps> = ({
   // --- Hurtbubble rendering, state-coloured --------------------
   const bones = character.hurtbubbles;
   const renderHurtbubbles = () => {
-    const pose = displayPose ?? hurtbubbles;
+    const pose = drawnPose;
     if (!pose) return null;
     // Sort bones by z so back ones draw first.
     const order = bones.map((b, i) => ({ b, i })).sort((a, b) => (a.b.z ?? 0) - (b.b.z ?? 0));
@@ -465,7 +473,7 @@ export const StageViewer: React.FC<StageViewerProps> = ({
       const y1 = toSvgY(pose[i1 + 1]);
       const x2 = toSvgX(pose[i2]);
       const y2 = toSvgY(pose[i2 + 1]);
-      const r = pose[i1 + 2] * camera.scale;
+      const r = pose[i1 + 2] * radii.hurt * camera.scale;
       const state = HurtbubbleStateById.get(pose[i1 + 3] as HurtbubbleStateId);
       const z = zTint(bone.z);
       // If this bone has a non-normal state, override the fill with the state color.
@@ -485,7 +493,7 @@ export const StageViewer: React.FC<StageViewerProps> = ({
   };
 
   const renderModelTransforms = () => {
-    const pose = displayPose ?? hurtbubbles;
+    const pose = drawnPose;
     if (!pose) return null;
 
     const activeModelTransforms = modelTransforms ?? modelDefaults;
@@ -573,7 +581,7 @@ export const StageViewer: React.FC<StageViewerProps> = ({
       const y1 = toSvgY(pose[i1 + 1]);
       const x2 = toSvgX(pose[i2]);
       const y2 = toSvgY(pose[i2 + 1]);
-      const r = pose[i1 + 2] * camera.scale;
+      const r = pose[i1 + 2] * radii.hurt * camera.scale;
       return (
         <polygon
           key={`${keyPrefix}-${idx}`}
@@ -604,19 +612,9 @@ export const StageViewer: React.FC<StageViewerProps> = ({
   // --- Shield overlay: capsule from (shieldX,Y) to (shieldX2,Y2) -
   const renderShield = () => {
     if (!showShield) return null;
-    const num = (k: string): number | undefined => {
-      const v = (character as Record<string, unknown>)[k];
-      return typeof v === 'number' ? v : undefined;
-    };
-    const sx = num('shieldX');
-    const sy = num('shieldY');
-    if (sx === undefined || sy === undefined) return null;
-    const sx2 = num('shieldX2') ?? sx;
-    const sy2 = num('shieldY2') ?? sy;
-    // Approximate the full-energy radius the engine computes at shield-up:
-    // baseSize + growth (+ the energy term, ~1).
-    const r = ((num('shieldMinSize') ?? 8) + (num('shieldGrowth') ?? 0) + 1) * camera.scale;
-    if (r <= 0) return null;
+    if (typeof character.shieldX !== 'number' || typeof character.shieldY !== 'number') return null;
+    const { x: sx, y: sy, x2: sx2, y2: sy2, radius } = shieldCapsule(character);
+    const r = radius * camera.scale;
     const points = getCapsulePoints(toSvgX(sx), toSvgY(sy), toSvgX(sx2), toSvgY(sy2), r);
     return (
       <g pointerEvents="none">
@@ -656,20 +654,39 @@ export const StageViewer: React.FC<StageViewerProps> = ({
   }, [character]);
 
   const renderLabels = () => {
-    const pose = displayPose ?? hurtbubbles;
+    const pose = drawnPose;
     if (!pose) return null;
     const nodes: React.ReactNode[] = [];
+    const held = heldPoint(character, animation, pose);
     for (let i = 0; i * 4 < pose.length; i++) {
       const base = i * 4;
-      const label = labelMap.get(i);
+      const label = i === held ? heldLabel : labelMap.get(i);
       if (!label) continue;
-      const show = showLabels || namedIndices.has(i) || hoveredBubble === i;
+      const named = namedIndices.has(i) || i === held;
+      const show = showLabels || named || hoveredBubble === i;
       if (!show) continue;
-      const named = namedIndices.has(i);
+      if (i === held) {
+        // No bone draws this point, and it usually has no radius.
+        nodes.push(
+          <circle
+            key="held-point"
+            cx={toSvgX(pose[base])}
+            cy={toSvgY(pose[base + 1])}
+            r={Math.max(smallestTarget, pose[base + 2] * radii.hurt * camera.scale)}
+            fill="none"
+            stroke="#ffe066"
+            strokeWidth="0.9"
+            strokeDasharray="3 2"
+            pointerEvents="none"
+          >
+            <title>Where the held opponent is placed</title>
+          </circle>
+        );
+      }
       nodes.push(
         <text
           key={`label-${i}`}
-          x={toSvgX(pose[base]) + pose[base + 2] * camera.scale + 4}
+          x={toSvgX(pose[base]) + pose[base + 2] * radii.hurt * camera.scale + 4}
           y={toSvgY(pose[base + 1]) - 2}
           fill={named ? '#ffe066' : 'var(--fg-mute, #8a93a3)'}
           fontFamily="monospace"
@@ -687,7 +704,7 @@ export const StageViewer: React.FC<StageViewerProps> = ({
   // --- Hitbubble rendering -------------------------------------
   const renderHitbubbles = () => {
     if (!showHitboxes || !hitbubbles) return null;
-    const pose = displayPose ?? hurtbubbles;
+    const pose = drawnPose;
     return hitbubbles
       .map((hb, index) => ({ hb, index }))
       .filter(({ hb }) => {
@@ -696,24 +713,13 @@ export const StageViewer: React.FC<StageViewerProps> = ({
         return tick >= start && tick < end;
       })
       .map(({ hb, index: i }) => {
-        const resolved = resolveHitbubble(hb, character, pose);
+        const resolved = resolveHitbubble(hb, character, pose, priorPose, keyframe, tick);
         const cx = toSvgX(resolved.x);
         const cy = toSvgY(resolved.y);
-        const r = (hb.radius ?? 0) * camera.scale;
-        const audioName =
-          typeof hb.audio === 'string'
-            ? hb.audio
-            : hb.audio && typeof hb.audio === 'object'
-              ? hb.audio.name
-              : undefined;
-        const colorName =
-          typeof hb.color === 'string'
-            ? hb.color
-            : typeof hb.effect === 'string'
-              ? hb.effect
-              : audioName;
+        const r = (hb.radius ?? 0) * radii.hit * camera.scale;
+        const colorName = typeof hb.color === 'string' ? hb.color : hb.effect;
         const color =
-          HitbubbleColors[colorName ?? ''] ??
+          HitbubbleColors[String(colorName)] ??
           HitbubbleColors[hb.type as string] ??
           HitbubbleColors.default;
         const selected = i === selectedHitbubble;
@@ -721,37 +727,30 @@ export const StageViewer: React.FC<StageViewerProps> = ({
 
         return (
           <g key={`hit-${i}`} style={{ cursor: 'pointer' }}>
-            {/* Smear trail */}
-            {resolved.hasSmear && (
-              <g>
-                <line
-                  x1={toSvgX(resolved.smearX)}
-                  y1={toSvgY(resolved.smearY)}
-                  x2={cx}
-                  y2={cy}
-                  stroke={color}
-                  strokeWidth="1.2"
-                  strokeDasharray="4 3"
-                  opacity="0.5"
-                />
-                <circle
-                  cx={toSvgX(resolved.smearX)}
-                  cy={toSvgY(resolved.smearY)}
-                  r={r}
-                  fill={color}
-                  opacity="0.10"
-                  stroke={color}
-                  strokeWidth="0.5"
-                  strokeDasharray="2 3"
-                />
-              </g>
+            {/* The area it sweeps this frame */}
+            {resolved.trail && (
+              <polygon
+                className="hitTrail"
+                points={getCapsulePoints(
+                  toSvgX(resolved.trail.x),
+                  toSvgY(resolved.trail.y),
+                  cx,
+                  cy,
+                  r
+                )}
+                fill={color}
+                fillOpacity="0.1"
+                stroke={color}
+                strokeWidth="0.5"
+                strokeDasharray="2 3"
+              />
             )}
-            {resolved.hasAnchor && (
+            {resolved.anchor && (
               <line
                 x1={cx}
                 y1={cy}
-                x2={toSvgX(resolved.anchorX)}
-                y2={toSvgY(resolved.anchorY)}
+                x2={toSvgX(resolved.anchor.x)}
+                y2={toSvgY(resolved.anchor.y)}
                 stroke={color}
                 strokeWidth="0.9"
                 strokeDasharray="3 2"
@@ -768,7 +767,7 @@ export const StageViewer: React.FC<StageViewerProps> = ({
               strokeWidth={selected ? 2 : 1}
             />
             {/* Knockback gizmo */}
-            {(typeof hb.knockback === 'number' || typeof hb.angle === 'number') && (
+            {(typeof hb.knockback === 'number' || typeof hb.angle === 'number' || hb.sakurai) && (
               <KnockbackGizmo cx={cx} cy={cy} r={r} hb={hb} color={color} selected={selected} />
             )}
             {selected && (
@@ -788,7 +787,7 @@ export const StageViewer: React.FC<StageViewerProps> = ({
     if (base + 2 < hurtbubbles.length) {
       const sx = toSvgX(hurtbubbles[base]);
       const sy = toSvgY(hurtbubbles[base + 1]);
-      const sr = hurtbubbles[base + 2] * camera.scale;
+      const sr = hurtbubbles[base + 2] * radii.hurt * camera.scale;
       selectedOverlay = (
         <g>
           <circle
@@ -843,7 +842,7 @@ export const StageViewer: React.FC<StageViewerProps> = ({
               key={`grp-${i}`}
               cx={toSvgX(hurtbubbles[base])}
               cy={toSvgY(hurtbubbles[base + 1])}
-              r={hurtbubbles[base + 2] * camera.scale}
+              r={hurtbubbles[base + 2] * radii.hurt * camera.scale}
               fill="rgba(122, 222, 160, 0.16)"
               stroke="#7adea0"
               strokeWidth="1.5"

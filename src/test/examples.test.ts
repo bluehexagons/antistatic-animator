@@ -49,7 +49,7 @@ describe('bundled examples', () => {
     );
     expect(animations.sweep.keyframes[2].hitbubbles).toEqual([]);
     for (const [name, animation] of Object.entries(animations)) {
-      expect(lintAnimation(character, animation, name), name).toEqual([]);
+      expect(lintAnimation(character, animation, Object.keys(animations)), name).toEqual([]);
     }
   });
 

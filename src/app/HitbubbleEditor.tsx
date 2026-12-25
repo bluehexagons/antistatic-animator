@@ -21,8 +21,6 @@ const HANDLED_KEYS = [
   'follow',
   'x',
   'y',
-  'x2',
-  'y2',
   'radius',
   'damage',
   'knockback',
@@ -45,6 +43,8 @@ const EXTRA_FIELD_SUGGESTIONS = [
   'color',
   'addVelocity',
   'shieldDamage',
+  'blockAudio',
+  'staleAs',
   'setLag',
   'lag',
   'onHit',
@@ -55,6 +55,7 @@ export interface HitbubbleEditorProps {
   character: EntityData;
   animation: Animation;
   keyframe: number;
+  valueOptions?: Readonly<Record<string, readonly string[]>>;
   selectedHitbubble: number;
   onSelect: (i: number) => void;
   onChange: () => void;
@@ -72,6 +73,7 @@ const NewHitbubbleDefaults = (): Hitbubble => ({
 });
 
 interface HitbubbleRowProps {
+  valueOptions?: Readonly<Record<string, readonly string[]>>;
   index: number;
   hb: Hitbubble;
   active: boolean;
@@ -95,8 +97,6 @@ const FIELD_DEFS: {
   { key: 'knockback', label: 'kb', kind: 'num', step: 'any' },
   { key: 'growth', label: 'kbg', kind: 'num', step: 'any' },
   { key: 'angle', label: 'ang', kind: 'num', step: 'any' },
-  { key: 'x2', label: 'x2', kind: 'num', step: 'any' },
-  { key: 'y2', label: 'y2', kind: 'num', step: 'any' },
   { key: 'start', label: 'start', kind: 'num', step: '1', min: 0 },
   { key: 'end', label: 'end', kind: 'num', step: '1', min: 0 },
 ];
@@ -106,6 +106,7 @@ const HitbubbleRow: React.FC<HitbubbleRowProps> = ({
   hb,
   active,
   followOptions,
+  valueOptions,
   onSelect,
   onChange,
   onRemove,
@@ -340,6 +341,7 @@ const HitbubbleRow: React.FC<HitbubbleRowProps> = ({
           obj={hb as unknown as React.ComponentProps<typeof PropertiesEditor>['obj']}
           hideKeys={HANDLED_KEYS}
           suggestions={EXTRA_FIELD_SUGGESTIONS}
+          valueOptions={valueOptions}
           onChange={onChange}
         />
       </div>
@@ -351,6 +353,7 @@ export const HitbubbleEditor: React.FC<HitbubbleEditorProps> = ({
   character,
   animation,
   keyframe,
+  valueOptions,
   selectedHitbubble,
   onSelect,
   onChange,
@@ -440,6 +443,7 @@ export const HitbubbleEditor: React.FC<HitbubbleEditorProps> = ({
           hb={hb}
           active={i === selectedHitbubble}
           followOptions={followOptions}
+          valueOptions={valueOptions}
           onSelect={() => onSelect(i)}
           onChange={onChange}
           onRemove={() => removeRow(i)}

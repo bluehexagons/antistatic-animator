@@ -22,6 +22,8 @@ const character: EntityData = {
   ],
 };
 
+const hitbubbles = (animation: Animation) => animation.keyframes[0].hitbubbles as Hitbubble[];
+
 describe('mirrorName', () => {
   it('swaps single-letter side prefixes', () => {
     expect(mirrorName('rfoot')).toBe('lfoot');
@@ -128,7 +130,7 @@ describe('mirrorHitbubble', () => {
       ],
     };
     const smearFollow = () => {
-      const smear = anim.keyframes[0].hitbubbles?.[0]?.smear;
+      const smear = hitbubbles(anim)[0].smear;
       return smear && typeof smear === 'object' ? (smear as { follow?: number }).follow : undefined;
     };
     mirrorAnimation(character, anim);
@@ -162,8 +164,8 @@ describe('mirrorAnimation', () => {
     };
     const snapshot = JSON.parse(JSON.stringify(anim));
     mirrorAnimation(character, anim);
-    expect(anim.keyframes[0].hitbubbles[0].x).toBe(-12);
-    expect(anim.keyframes[0].hitbubbles[0].follow).toBe('lfoot');
+    expect(hitbubbles(anim)[0].x).toBe(-12);
+    expect(hitbubbles(anim)[0].follow).toBe('lfoot');
     // continuation keyframe untouched
     expect(anim.keyframes[1].hitbubbles).toBe(true);
     // round-trip
@@ -188,6 +190,19 @@ describe('mirrorAnimation', () => {
     expect(anim.keyframes[0].hurtbubbleModelTransforms).toMatchObject({
       rfoot: { x: 4, y: 5, rotation: 20 },
       lfoot: { x: -2, y: 3, rotation: -10 },
+    });
+  });
+
+  it('swaps foot offsets and leaves values that are not numbers alone', () => {
+    const anim: Animation = {
+      keyframes: [
+        { duration: 3, footTransforms: { rfoot: { x: 2, y: 3, rotation: 10 }, lfoot: { x: 0 } } },
+      ],
+    };
+    mirrorAnimation(character, anim);
+    expect(anim.keyframes[0].footTransforms).toEqual({
+      lfoot: { x: -2, y: 3, rotation: -10 },
+      rfoot: { x: 0 },
     });
   });
 });

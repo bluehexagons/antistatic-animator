@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ElectronStorage } from '../storage/electron';
 import { Library } from '../storage/library';

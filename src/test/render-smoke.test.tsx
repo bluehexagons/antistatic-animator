@@ -109,10 +109,43 @@ describe('render smoke', () => {
     expect(html).toContain('rfoot: model offset');
   });
 
+  it('StageViewer draws radii at the size the game gives them', () => {
+    const draw = (scales: Partial<EntityData>) =>
+      renderToStaticMarkup(
+        <StageViewer
+          character={{ ...character, ...scales }}
+          animation={animation}
+          keyframe={0}
+          tick={0}
+          camera={{ x: 0, y: 0.1, scale: 2 }}
+          selectedBubble={-1}
+          onSelectBubble={noop}
+          selectedHitbubble={-1}
+          onSelectHitbubble={noop}
+          onCameraChange={noop}
+          onBubbleChange={noop}
+          showGrid={false}
+          showGround={false}
+          showHitboxes
+          showOnion={false}
+          showLabels={false}
+          showShield={false}
+        />
+      );
+    // The hitbubble's authored radius is 8, and the camera doubles it.
+    const hit = 'fill="#26ff80" fill-opacity="0.32"';
+    expect(draw({})).toContain(`r="16" ${hit}`);
+    expect(draw({ skeletonScale: 4 })).toContain(`r="8" ${hit}`);
+    // The authored smear trails the first frame of a keyframe.
+    expect(draw({})).toContain('hitTrail');
+  });
+
   it('Inspector renders all sections', () => {
     const html = renderToStaticMarkup(
       <Inspector
         animationName="jab"
+        animationNames={[]}
+        handlers={{}}
         mentionedBy={[]}
         onRenameAnimation={() => true}
         character={character}
@@ -156,6 +189,8 @@ describe('render smoke', () => {
     const html = renderToStaticMarkup(
       <Inspector
         animationName="jab"
+        animationNames={[]}
+        handlers={{}}
         mentionedBy={[]}
         onRenameAnimation={() => true}
         character={character}
@@ -175,6 +210,8 @@ describe('render smoke', () => {
     const html = renderToStaticMarkup(
       <Inspector
         animationName="jab"
+        animationNames={[]}
+        handlers={{}}
         mentionedBy={[]}
         onRenameAnimation={() => true}
         character={character}

@@ -81,6 +81,7 @@ describe('model transform timeline', () => {
       ],
     };
     const frame = interpolatedModelTransformFrame(animation, character, 1, 0)!;
-    expect(frame[2]).toBe(180);
+    // Frame 11 of 21 on the way from 170 to 190 degrees.
+    expect(frame[2]).toBeCloseTo(170 + (20 * 11) / 21);
   });
 });

@@ -1,16 +1,11 @@
 /**
- * Game schema mirror.
- *
- * Mirrors the engine-side enums and handler registries from
- * `../antistatic/app/src/game/{animation,bubbles}.ts` so the editor's
- * dropdowns, validation, and visualisation stay in lock-step with what
- * the runtime actually consumes.
- *
- * Keep this file as plain data — no imports from app/animator code —
- * so it can also be used from tests.
+ * Animation file format and preview rules. `npm run check:game` verifies
+ * compatibility with the neighboring Antistatic checkout.
  */
 
-/** AnimationType — `animation.ts:20` */
+import { easings } from '@bluehexagons/easing/named';
+
+/** AnimationType — `animation.ts` */
 export const AnimationTypeNames = [
   'movement',
   'attack',
@@ -24,7 +19,7 @@ export const AnimationTypeNames = [
 ] as const;
 export type AnimationTypeName = (typeof AnimationTypeNames)[number];
 
-/** HurtbubbleState — `bubbles.ts:39` */
+/** HurtbubbleState — `bubbles.ts` */
 export const HurtbubbleStates = [
   { id: 0, name: 'phased', color: '#3d475a', desc: 'No collision; cosmetic' },
   { id: 1, name: 'normal', color: '#cdd2dc', desc: 'Standard hurtbox' },
@@ -42,7 +37,7 @@ export type HurtbubbleStateId = (typeof HurtbubbleStates)[number]['id'];
 
 export const HurtbubbleStateById = new Map(HurtbubbleStates.map((s) => [s.id, s] as const));
 
-/** HitbubbleType — `bubbles.ts:52` */
+/** HitbubbleType — `bubbles.ts` */
 export const HitbubbleTypes = [
   'none',
   'ground',
@@ -60,7 +55,7 @@ export const HitbubbleTypes = [
 ] as const;
 export type HitbubbleTypeName = (typeof HitbubbleTypes)[number];
 
-/** HitbubbleFlag — `bubbles.ts:24`. Order = bit position (skip = 1<<1). */
+/** HitbubbleFlag — `bubbles.ts`. Order = bit position (skip = 1<<1). */
 export const HitbubbleFlags = [
   { name: 'skip', bit: 1 << 1, desc: 'Skip collision list' },
   { name: 'fixed', bit: 1 << 2, desc: 'Fixed knockback angle' },
@@ -102,9 +97,8 @@ export const HitbubbleColors: Record<string, string> = {
   electric: '#26ff80',
 };
 
-/** Handler event slots — `animation.ts:542` (`handlerEvents`).
- *  All keyframe / animation property slots that get rewritten from
- *  string to function during load. */
+/** Handler slots — `handlerEvents` in `animation.ts`. The game turns the
+ *  string in each one, on an animation or a keyframe, into a function. */
 export const HandlerEvents = [
   'handler',
   'start',
@@ -119,89 +113,73 @@ export const HandlerEvents = [
   'canceled',
   'spawn',
 ] as const;
-export type HandlerEvent = (typeof HandlerEvents)[number];
 
-/** Common handler names that show up across character JSONC.
- *  Not exhaustive — the game's defaultHandlers table is closed-source
- *  to us at runtime — but it covers the names actually used in the
- *  shipped data. Surfaced as datalist suggestions, not enforcement. */
-export const KnownHandlerNames: Record<HandlerEvent, string[]> = {
-  handler: [
-    'walk',
-    'teeter',
-    'run',
-    'dash',
-    'jump',
-    'fall',
-    'land',
-    'shield',
-    'grab',
-    'idle',
-    'crouch',
-    'air',
-    'tumble',
-    'helpless',
-    'respawn',
-    'stunned',
-    'ledgegrab',
-    'skid',
-    'airjumpHandler',
-    'brake',
-    'stop',
-    'remove',
-    'setAnimation',
-    'pivot',
+/** Additional fields that use slot-specific handlers. */
+export const HandlerFields = [...HandlerEvents, 'interact', 'shielded', 'onInjured'] as const;
+
+/** Hitbubble fields that name one of the character's handlers. */
+export const HitbubbleHandlers = ['if', 'onHit', 'onBlocked'] as const;
+
+/** Flags the game reads by whether the field exists, so `false` still turns them on. */
+export const PresenceFlags = {
+  animation: [
     'airborne',
+    'lagCancellable',
+    'ledgestall',
+    'noCancelInterrupt',
+    'noLCancel',
+    'platformDroppable',
+    'releasable',
+    'reversible',
+    'rooted',
+    'starKO',
+    'techable',
+    'turn',
+    'unbufferable',
+    'ungrabbable',
   ],
-  start: ['startWalk', 'startRun', 'startJump', 'startGrab', 'startAir'],
-  end: ['endWalk', 'endShield', 'endGrab', 'endAir'],
-  collided: ['stop', 'bounce', 'absorb'],
-  injured: ['flinch', 'launch', 'tumble', 'shieldHit'],
-  grabbed: ['grabbed', 'thrown'],
-  clashed: ['clash', 'rebound'],
-  interrupted: ['ledgehit', 'walljump', 'cancel'],
-  blocked: ['blocked', 'shieldHit'],
-  effect: ['effect'],
-  canceled: ['cancel', 'idle'],
-  spawn: ['spawn'],
+  keyframe: [
+    'airborne',
+    'airjump',
+    'directional',
+    'interpolate',
+    'noFastfall',
+    'noLedgeGrab',
+    'nodi',
+    'reset',
+  ],
+} as const;
+
+/** Fields that name another animation, with the other words each one accepts. */
+export const AnimationReferences: Record<string, readonly string[]> = {
+  transition: ['tilt'],
+  tiltAnimation: [],
+  setAnimation: [],
+  holdingAnimation: [],
+  heldAnimation: [],
+  release: [],
+  drained: [],
+  recoil: ['none'],
+  slid: ['stop', 'continue', 'cancel', 'noTeeter'],
+  cancel: ['continue'],
+};
+
+/** Fields that list animations, and the group names that can stand in for them. */
+export const AnimationLists = ['cancellable', 'noCancel', 'bufferable'] as const;
+export const AnimationGroups = ['all', 'airjump', 'hop', 'jump', 'powershield'] as const;
+
+/** `SAKURAI_*` in the game's base mode, `gamemodes.ts`. */
+export const Sakurai = { air: 45, ground: 44, min: 32, max: 44 } as const;
+
+/** Launch angle of a `sakurai` hit, which ignores the authored angle. */
+export const sakuraiAngle = (damage: number, airborne: boolean): number => {
+  if (airborne) return Sakurai.air;
+  const share = (damage - Sakurai.min) / (Sakurai.max - Sakurai.min);
+  return Math.max(0, Math.min(1, share)) * Sakurai.ground;
 };
 
 /** Tween names exported by the engine's @bluehexagons/easing package. */
-export const TweenNames = [
-  'linear',
-  'sineIn',
-  'sineOut',
-  'sineInOut',
-  'smoothstep',
-  'smootherstep',
-  'quadIn',
-  'quadOut',
-  'quadInOut',
-  'cubicIn',
-  'cubicOut',
-  'cubicInOut',
-  'quartIn',
-  'quartOut',
-  'quartInOut',
-  'quintIn',
-  'quintOut',
-  'quintInOut',
-  'expoIn',
-  'expoOut',
-  'expoInOut',
-  'circIn',
-  'circOut',
-  'circInOut',
-  'backIn',
-  'backOut',
-  'backInOut',
-  'bounceIn',
-  'bounceOut',
-  'bounceInOut',
-  'elasticIn',
-  'elasticOut',
-  'elasticInOut',
-];
+export const TweenNames = Object.keys(easings);
 
 /** Pack a set of flag names to the engine's bitmask. */
 export const packFlags = (flags: readonly string[]): number => {

@@ -11,7 +11,7 @@
 
 import { describe, it, expect } from 'vitest';
 import * as JSONC from 'jsonc-parser';
-import type { AnimationMap, EntityData } from '../animator/types';
+import type { AnimationMap, EntityData, Hitbubble } from '../animator/types';
 import { renderAnimationFile } from '../animator/operations/file-operations';
 
 const CHARACTER_JSONC = `{
@@ -97,7 +97,7 @@ describe('load → edit → save integration', () => {
     hb[0] = 15; // x
     hb[1] = 20; // y
     // Edit the hitbubble
-    const hit = kf.hitbubbles![0];
+    const hit = (kf.hitbubbles as Hitbubble[])[0];
     hit.damage = 25;
     hit.knockback = 12;
 

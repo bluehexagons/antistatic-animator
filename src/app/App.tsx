@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatorProvider, useAnimator } from '../animator/context/AnimatorContext';
 import { ErrorBoundary } from './ErrorBoundary';
 import { parseAnimationDocument, parseCharacterDocument } from '../animator/parsing';
+import { handlerSuggestions } from '../animator/constants';
 import { save as saveFile } from '../animator/operations/file-operations';
 import { createTools } from '../animator/api/tools';
 import { library, StorageConflictError } from '../storage/library';
@@ -355,6 +356,7 @@ const Shell: React.FC = () => {
     return () => unwatch.forEach((stop) => stop());
   }, [openSourceNames, library.backendVersion]);
 
+  const handlers = useMemo(() => handlerSuggestions(state.parsed ?? {}), [state.parsed]);
   const animationList = useMemo(
     () => (state.parsed ? Object.getOwnPropertyNames(state.parsed).sort() : []),
     [state.parsed]
@@ -1137,6 +1139,8 @@ const Shell: React.FC = () => {
             character={state.character}
             animation={state.animation}
             animationName={state.animationName}
+            animationNames={animationList}
+            handlers={handlers}
             mentionedBy={mentionedBy}
             onRenameAnimation={handleRenameAnimation}
             keyframe={state.keyframe}

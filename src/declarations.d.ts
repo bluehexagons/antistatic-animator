@@ -1,5 +1,4 @@
 declare module '*.css';
-declare module 'electron';
 declare module 'virtual:stage-validator' {
   import type { ValidateFunction } from 'ajv';
 

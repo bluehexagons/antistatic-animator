@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import path from 'path';
+import path from 'node:path';
 import { stageValidatorPlugin } from './vite.config.mts';
 
 export default defineConfig({
@@ -8,7 +8,8 @@ export default defineConfig({
     maxWorkers: 2,
     reporters: ['dot'],
     globals: true,
-    environment: 'happy-dom',
+    // Tests that need a DOM ask for one with `// @vitest-environment happy-dom`.
+    environment: 'node',
     setupFiles: ['./src/test/setup.ts'],
     coverage: {
       provider: 'v8',

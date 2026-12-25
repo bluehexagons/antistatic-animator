@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import Ajv2020 from 'ajv/dist/2020.js';
 import standaloneCode from 'ajv/dist/standalone/index.js';
-import fs from 'fs';
+import fs from 'node:fs';
 import { rewriteStandaloneRuntimeImports } from './scripts/stage-validator-module.mjs';
 
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf-8'));
@@ -46,8 +46,8 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: true,
-    target: 'es2022',
-    minify: 'esbuild',
+    // The app loads as one chunk, from disk in Electron.
+    chunkSizeWarningLimit: 1000,
   },
   server: {
     port: 5173,

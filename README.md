@@ -28,6 +28,8 @@ npm start
 Standalone stage JSON/JSONC files are recognized when uploaded or dropped.
 Browser upload sources save by downloading a file; upload that download again
 to reopen the saved stage. Folder and Electron sources save to their source.
+The bundled examples are original fixtures. To edit Antistatic's content, open
+the files from your own installation or checkout.
 
 For the stage editor and game-runtime acceptance pass, see
 [`docs/stage-authoring-qa.md`](docs/stage-authoring-qa.md).
@@ -42,7 +44,7 @@ The workspace settings enable its native language service using the installed
 
 ```bash
 npm run dev          # Vite dev server (hot reload)
-npm run build        # Build all
+npm run build        # Build all: Vite for the renderer, Rolldown for Electron
 npm start            # Run Electron app
 npm run check        # Full local validation gate
 npm run type-check   # TypeScript validation
@@ -51,7 +53,12 @@ npm test             # Run the Vitest suite once (test:run is an alias)
 npm run test:watch   # Watch tests during interactive development
 ```
 
+Run `npm run check:game` to check compatibility against the neighboring
+Antistatic checkout. It reads the checkout for validation during development.
+
 Tests use two workers and compact dots, with failure details and final counts.
+They run in plain Node. Start a file that needs a DOM with
+`// @vitest-environment happy-dom`.
 Pass a file or `-t` name filter to narrow a rerun; use `--reporter=verbose`
 for every case name, or `--maxWorkers=1` to serialize files. To retain timings
 and failure context alongside the compact output:
@@ -68,16 +75,11 @@ installation.
 Linux development supports CachyOS workstations and Debian hosts. Keep this
 checkout beside `antistatic` under `~/repos`, or the workspace root selected
 with Basaltwater's `--agent-workspace`. See the game's
-[workspace guide](https://github.com/bluehexagons/antistatic/blob/main/docs/sister-repositories.md).
+[workspace guide](https://github.com/bluehexagons/antistatic/blob/main/docs/development/dependencies.md#related-repositories).
 Each worktree needs its own dependencies. With Basaltwater, `basaltw node install`
 installs a missing project pin (preparing NVM on demand on CachyOS), and
 `basaltw node exec -- npm run check` selects it per command. Ordinary NVM or
 compatible system Node works independently of Basaltwater.
-
-On npm 12, `package.json` permits the reviewed, pinned esbuild install script.
-After upgrading esbuild, review its install script and update that approval
-with `npm install-scripts approve esbuild` using npm 12. Keep approvals pinned;
-other dependency install scripts remain blocked by default.
 
 On native Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`. Basaltwater's
 Linux `node`/`agent` commands do not apply there; see its
@@ -178,11 +180,3 @@ await window.Tools.save();
 ```
 
 See `AGENTS.md` for detailed architecture and development guidance.
-
-Packaging temporarily overrides `@electron/asar`'s `glob` and `minimatch`
-dependencies to patched releases for
-[GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) and
-[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249).
-Remove these overrides when an upstream Asar release uses patched ranges.
-After changing them, run `npm run check` and package a Linux ASAR build with
-`npm run dist -- --platform linux --arch x64 --overwrite`.

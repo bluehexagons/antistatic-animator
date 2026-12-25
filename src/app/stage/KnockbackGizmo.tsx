@@ -1,10 +1,11 @@
 /**
  * KnockbackGizmo — renders the knockback direction + magnitude as an
- * arrow rooted at the hitbubble centre. Sakurai-angle hitboxes get an
- * extra ground-angle leg.
+ * arrow rooted at the hitbubble centre. A sakurai hitbubble launches grounded
+ * targets by its damage, and gets a dashed leg for airborne ones.
  */
 
 import React from 'react';
+import { sakuraiAngle } from '../../animator/schema';
 import type { Hitbubble } from '../../animator/types';
 
 interface KnockbackGizmoProps {
@@ -24,7 +25,9 @@ export const KnockbackGizmo: React.FC<KnockbackGizmoProps> = ({
   color,
   selected,
 }) => {
-  const angle = typeof hb.angle === 'number' ? hb.angle : 0;
+  const damage = typeof hb.damage === 'number' ? hb.damage : 0;
+  const authored = typeof hb.angle === 'number' ? hb.angle : 0;
+  const angle = hb.sakurai ? sakuraiAngle(damage, false) : authored;
   const knockback = typeof hb.knockback === 'number' ? hb.knockback : 0;
   const growth = typeof hb.growth === 'number' ? hb.growth : 0;
   // Arrow length scales with KB; capped so it stays visible but doesn't fly off-screen.
@@ -61,8 +64,7 @@ export const KnockbackGizmo: React.FC<KnockbackGizmoProps> = ({
       {hb.sakurai && (
         <>
           {(() => {
-            const fallback = 45;
-            const frad = (fallback * Math.PI) / 180;
+            const frad = (sakuraiAngle(damage, true) * Math.PI) / 180;
             const fx = cx + Math.cos(frad) * len * 0.7;
             const fy = cy - Math.sin(frad) * len * 0.7;
             return (

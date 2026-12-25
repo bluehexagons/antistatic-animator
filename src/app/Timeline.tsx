@@ -438,7 +438,7 @@ export const Timeline: React.FC<TimelineProps> = ({
                 {tween && tween !== 'linear' && (
                   <span className="kfBadge">{String(tween).slice(0, 6)}</span>
                 )}
-                {(kf as { interpolate?: boolean }).interpolate && (
+                {objHas(kf, 'interpolate') && (
                   <span className="kfBadge" title="Interpolated">
                     ~
                   </span>
