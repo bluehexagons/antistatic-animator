@@ -6,9 +6,9 @@
 import { DATA_FILE_RE } from '../utils';
 import { isModelAsset, MODEL_FILE_RE, type ModelFiles, type StorageBackend } from './types';
 
-const CHAR_PATH = ['app', 'characters', 'data'];
-const STAGE_PATH = ['app', 'assets', 'stages'];
-const MODEL_PATH = ['app', 'assets', 'models'];
+const CHAR_PATH = ['characters', 'data'];
+const STAGE_PATH = ['assets', 'stages'];
+const MODEL_PATH = ['assets', 'models'];
 const STAGE_FILE_PREFIX = 'stages/';
 
 // File System Access API typings vary by TS lib version; declare what we need.
@@ -106,8 +106,13 @@ export class FsAccessStorage implements StorageBackend {
 
   private async useHandle(handle: FsDirHandle) {
     this.rootName = handle.name;
+    const app =
+      handle.name.toLowerCase() === 'app'
+        ? handle
+        : await handle.getDirectoryHandle('app').catch(() => null);
     const findDirectory = async (segments: string[]): Promise<FsDirHandle | null> => {
-      let current = handle;
+      if (!app) return null;
+      let current = app;
       try {
         for (const segment of segments) current = await current.getDirectoryHandle(segment);
         return current;
@@ -117,7 +122,7 @@ export class FsAccessStorage implements StorageBackend {
     };
     this.charHandle = await findDirectory(CHAR_PATH);
     this.stageHandle = await findDirectory(STAGE_PATH);
-    this.rootHandle = this.charHandle || this.stageHandle ? handle : null;
+    this.rootHandle = this.charHandle || this.stageHandle ? app : null;
     // A directly selected character directory retains the previous behavior.
     if (!this.rootHandle) {
       if (handle.name.toLowerCase() === 'stages') this.stageHandle = handle;

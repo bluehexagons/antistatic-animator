@@ -57,8 +57,8 @@ export const DropZone: React.FC<DropZoneProps> = ({ onFiles }) => {
       aria-hidden={!active}
     >
       <div className="dropCard">
-        <h2>Drop character files</h2>
-        <p>JSONC files inside will be loaded into the editor.</p>
+        <h2>Drop a game folder or data files</h2>
+        <p>A full game folder also includes models for the 3D preview.</p>
       </div>
     </div>
   );

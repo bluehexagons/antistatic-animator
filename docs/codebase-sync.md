@@ -98,7 +98,8 @@ The viewport can move the local offset of static models with known bounds.
   lighting, transparency and attached meshes. Fighter palette scripts,
   procedural surfaces, shadows, fog volumes, particles, and animated game
   effects need the game's renderer. Live updates support that workflow.
-- Item and NPC previews require the game's local preview export. The export
+- Item and NPC data can be imported in Electron from the selected copy of the
+  game. The browser reads a prepared preview file in that copy. The importer
   captures NPC meshes in place and records the game's generated item moves.
   Held items use the selected fighter's grip point and the item's model grip.
 - Audio fields can be edited but audio assets are not discovered or played.

@@ -4,6 +4,8 @@ import * as path from 'path';
 import { pathToFileURL } from 'node:url';
 import { isApplicationUrl } from './runtime/renderer-policy';
 import { AntistaticProcessManager } from './runtime/antistatic';
+import { discoverGameSources, resolveGameSource } from './runtime/game-source';
+import { importPreview } from './runtime/import-preview';
 import { writeFileAtomic } from './storage/atomic-write';
 import { isModelAsset, MODEL_FILE_RE } from './storage/types';
 
@@ -15,6 +17,7 @@ type StorageIpcEvent = Electron.IpcMainEvent | Electron.IpcMainInvokeEvent;
 type StorageRoot = { requested: string; real?: string };
 
 const storageRoots = new Map<number, StorageRoot>();
+const previewImports = new Set<number>();
 const storageWatchers = new Map<string, { sender: Electron.WebContents; watcher: fs.FSWatcher }>();
 
 const assertTrustedRenderer = (event: StorageIpcEvent): void => {
@@ -247,6 +250,42 @@ ipcMain.handle('requestAntistaticAgentPlay', (event, request: unknown) => {
 ipcMain.handle('stopAntistaticAgentPlay', (event) => {
   assertTrustedRenderer(event);
   return antistatic.stopAgentPlay();
+});
+
+ipcMain.handle('list-game-sources', (event) => {
+  assertTrustedRenderer(event);
+  return discoverGameSources([app.getAppPath(), process.cwd(), path.dirname(app.getPath('exe'))]);
+});
+
+ipcMain.handle('resolve-game-source', (event, directory: unknown) => {
+  assertTrustedRenderer(event);
+  return resolveGameSource(requireString(directory, 'directory'));
+});
+
+ipcMain.handle('import-game-preview', async (event, rootDir: unknown) => {
+  const root = selectedRoot(event, rootDir);
+  const sender = event.sender.id;
+  if (previewImports.has(sender)) throw new Error('A preview import is already in progress');
+  previewImports.add(sender);
+  try {
+    const { response: choice } = await dialog.showMessageBox(
+      BrowserWindow.fromWebContents(event.sender)!,
+      {
+        type: 'question',
+        title: 'Load item and NPC previews',
+        message: 'Run the local game code to load preview data?',
+        detail: `Only continue if you trust this copy of Antistatic.\n\n${root}`,
+        buttons: ['Cancel', 'Load previews'],
+        defaultId: 0,
+        cancelId: 0,
+      }
+    );
+    if (choice !== 1) return null;
+    selectedRoot(event, root);
+    return await importPreview(path.join(import.meta.dirname, 'preview-worker.js'), root);
+  } finally {
+    previewImports.delete(sender);
+  }
 });
 
 ipcMain.on('storage-set-root', (event, rootDir: unknown) => {

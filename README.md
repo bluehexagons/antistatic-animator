@@ -11,8 +11,9 @@ npm run build
 npm start
 ```
 
-1. Pick a source: open your game directory (Electron), pick a folder (browser
-   File System Access), or drag-and-drop your `data` files onto the window
+1. Open a detected Antistatic checkout or installation in Electron, or
+   browse to the game folder. In the browser, open or import the game folder,
+   or drop it onto the window. A full game folder includes the models.
 2. Use the Characters tab to choose a character and animation, or use Stages
    to open/create a stage scene
 3. Edit hurtbubbles by dragging on the stage or nudging with WASD / arrows
@@ -40,19 +41,24 @@ under the editing overlay. Stages also offer perspective and stage lighting
 controls. The SVG editor remains available for standalone animation or stage
 files and on devices without WebGL.
 
-Fighter and stage previews work directly with the files in the game. To add
-items, NPCs, and the game-generated fighter item moves, run this once from
-an Animator checkout with dependencies installed:
+Fighter and stage previews work directly with the files in the game. In
+Electron, select **Load items & NPCs** and confirm to also load items, NPCs, and
+game-generated fighter moves. The import runs selected modules from the game
+folder you opened. Confirm for game copies you trust. The result is held in the
+open editor session. **Refresh previews** reads the current files again.
+
+For the browser, use a game source with a prepared preview file. The command
+below makes one in your game folder from an Animator checkout with dependencies
+installed:
 
 ```bash
 npm run export:preview -- /path/to/antistatic
 ```
 
-The command executes selected modules from that game copy and writes a
-data-only `app/assets/models/animator-preview.json` there. Use it with a game
-copy you trust. Reopen the source and use **Preview** to inspect those assets
-and animations. Use **Held item** to attach a prop to the open fighter's grip.
-Re-export after updating the game or changing poses that generated moves use.
+The command executes the same modules and saves the data as
+`app/assets/models/animator-preview.json`. Reopen the folder after exporting.
+Use **Preview** to inspect those assets and animations or **Held item** to
+attach a prop to the open fighter's grip.
 
 For the stage editor and game-runtime acceptance pass, see
 [`docs/stage-authoring-qa.md`](docs/stage-authoring-qa.md).

@@ -66,6 +66,9 @@ const watch = (
 // Expose protected methods that allow the renderer process to use
 // the ipcRenderer without exposing the entire object
 contextBridge.exposeInMainWorld('electronAPI', {
+  listGameSources: () => ipcRenderer.invoke('list-game-sources'),
+  resolveGameSource: (directory: string) => ipcRenderer.invoke('resolve-game-source', directory),
+  importGamePreview: (root: string) => ipcRenderer.invoke('import-game-preview', root),
   showOpenDialog: (config: Electron.OpenDialogOptions) =>
     ipcRenderer.invoke('showOpenDialog', config),
   launchAntistatic: (rootDir: string): Promise<AntistaticLaunchResult> =>

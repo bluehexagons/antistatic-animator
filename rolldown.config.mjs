@@ -20,4 +20,10 @@ export default defineConfig([
     // A sandboxed preload script has to be CommonJS.
     output: { file: 'dist/preload.cjs', format: 'cjs' },
   },
+  {
+    ...shared,
+    input: 'src/runtime/preview-worker.ts',
+    external: ['rolldown', 'jsonc-parser'],
+    output: { file: 'dist/preview-worker.js', format: 'esm' },
+  },
 ]);

@@ -6,11 +6,16 @@
 import React from 'react';
 import { detectCapabilities } from '../storage/types';
 import type { ExampleProject } from '../examples';
+import type { GameSource } from '../runtime/game-source';
 
 export interface SourcePickerProps {
-  onElectron: () => void;
+  onElectron: (root?: string) => void;
   onFsAccess: () => void;
   onUpload: () => void;
+  onUploadFolder?: () => void;
+  gameSources?: GameSource[];
+  activeSource?: string;
+  onClose?: () => void;
   examples: ExampleProject[];
   onExample: (id: string) => void;
 }
@@ -19,11 +24,15 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
   onElectron,
   onFsAccess,
   onUpload,
+  onUploadFolder,
+  gameSources = [],
+  activeSource,
+  onClose,
   examples,
   onExample,
 }) => {
   const caps = detectCapabilities();
-  const [showExamples, setShowExamples] = React.useState(false);
+  const [showExamples, setShowExamples] = React.useState(Boolean(activeSource));
 
   return (
     <div
@@ -33,20 +42,37 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
       aria-labelledby="source-picker-title"
     >
       <div className="sourceCard">
-        <h1 id="source-picker-title">Open a character project</h1>
-        <p>
-          Antistatic Animator edits the character/animation JSONC files used by the game. Pick where
-          your files live and we&apos;ll load them up.
-        </p>
+        <h1 id="source-picker-title">{activeSource ? 'Switch source' : 'Open Antistatic'}</h1>
+        {activeSource && (
+          <p>
+            Current source <strong>{activeSource}</strong>
+          </p>
+        )}
         <div className="sourceOptions">
+          {gameSources
+            .filter(({ root }) => root !== activeSource)
+            .map(({ root, kind }) => (
+              <button className="sourceOption" key={root} onClick={() => onElectron(root)}>
+                <span className="text">
+                  <strong>Open detected {kind === 'checkout' ? 'checkout' : 'installation'}</strong>
+                  <small>{root}</small>
+                </span>
+              </button>
+            ))}
           {caps.hasElectron && (
-            <button className="sourceOption" onClick={onElectron} aria-label="Open game directory">
+            <button
+              className="sourceOption"
+              onClick={() => onElectron()}
+              aria-label="Open game directory"
+            >
               <span className="icon" aria-hidden="true">
                 📁
               </span>
               <span className="text">
-                <strong>Open game directory…</strong>
-                <small>Browse to your Antistatic installation. Reads & saves directly.</small>
+                <strong>Browse for Antistatic…</strong>
+                <small>
+                  Open an installation or development checkout to edit its files directly.
+                </small>
               </span>
             </button>
           )}
@@ -56,11 +82,18 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
                 📁
               </span>
               <span className="text">
-                <strong>Pick a folder…</strong>
+                <strong>Open game folder…</strong>
                 <small>
-                  Uses the browser File System API to read &amp; save your character data folder
-                  directly.
+                  Give the browser access to your game folder for direct saves and 3D models.
                 </small>
+              </span>
+            </button>
+          )}
+          {onUploadFolder && (
+            <button className="sourceOption" onClick={onUploadFolder}>
+              <span className="text">
+                <strong>Import a folder…</strong>
+                <small>Load the game’s files and models locally. Save edits as downloads.</small>
               </span>
             </button>
           )}
@@ -69,11 +102,10 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
               📥
             </span>
             <span className="text">
-              <strong>Drag &amp; drop files</strong>
+              <strong>Import loose files…</strong>
               <small>
-                Files stay local in your browser. Nothing is uploaded. Drop your <code>data</code>{' '}
-                folder anywhere on the window, or click here to pick files. Edits are saved by
-                downloading the updated JSON.
+                Pick JSON or JSONC files, or drop a game folder on this window. Files stay on this
+                device.
               </small>
             </span>
           </button>
@@ -100,6 +132,7 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
                 key={example.id}
                 type="button"
                 className="exampleOption"
+                aria-label={`Try ${example.name}`}
                 onClick={() => onExample(example.id)}
               >
                 <strong>{example.name}</strong>
@@ -107,6 +140,11 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
               </button>
             ))}
           </div>
+        )}
+        {onClose && (
+          <button className="btn ghost" type="button" onClick={onClose}>
+            Close
+          </button>
         )}
       </div>
     </div>

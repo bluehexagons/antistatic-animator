@@ -15,9 +15,8 @@ describe('example source picker', () => {
       />
     );
     expect(markup).toContain('<strong>Try examples</strong>');
-    expect(markup).toContain('Files stay local in your browser.');
-    expect(markup).toContain('Nothing is uploaded.');
-    expect(markup.indexOf('Nothing is uploaded.')).toBeLessThan(
+    expect(markup).toContain('Files stay on this device.');
+    expect(markup.indexOf('Files stay on this device.')).toBeLessThan(
       markup.indexOf('<strong>Try examples</strong>')
     );
   });

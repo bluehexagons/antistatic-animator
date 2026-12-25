@@ -5,7 +5,8 @@ import { library } from '../storage/library';
 import type { StageDocument } from '../stage/types';
 import type { StageAnimationPreview } from '../stage/animation';
 import { stageAssets, stageLighting, stageModels } from '../models/stage';
-import type { PreviewCatalog } from '../models/entities';
+import { parsePreviewCatalog, type PreviewCatalog } from '../models/entities';
+import { useLatest } from './hooks';
 
 let open: { version: number; source: ModelSource | null } | undefined;
 
@@ -72,6 +73,8 @@ export const useStageModels = (
 };
 
 export const usePreviewCatalog = (source: ModelSource | null) => {
+  const latestSource = useLatest(source);
+  const [pending, setPending] = useState<{ source: ModelSource; error?: string } | null>(null);
   const [loaded, setLoaded] = useState<{
     source: ModelSource;
     catalog: PreviewCatalog | null;
@@ -92,5 +95,25 @@ export const usePreviewCatalog = (source: ModelSource | null) => {
       active = false;
     };
   }, [source]);
-  return loaded?.source === source ? loaded : null;
+  const importFromGame = async (root: string) => {
+    if (!source) return;
+    setPending({ source });
+    try {
+      const text = await window.electronAPI.importGamePreview(root);
+      if (latestSource.current === source) {
+        if (text !== null)
+          setLoaded({ source, catalog: parsePreviewCatalog(text), invalid: false });
+        setPending(null);
+      }
+    } catch (error) {
+      if (latestSource.current === source) setPending({ source, error: (error as Error).message });
+    }
+  };
+  const attempt = pending?.source === source ? pending : null;
+  return {
+    loaded: loaded?.source === source ? loaded : null,
+    importing: Boolean(attempt && !attempt.error),
+    importError: attempt?.error,
+    importFromGame,
+  };
 };

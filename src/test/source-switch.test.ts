@@ -51,6 +51,7 @@ async function sourceFixture() {
     configurable: true,
     value: {
       showOpenDialog: vi.fn(async () => ({ filePaths: ['/project-b'] })),
+      resolveGameSource: vi.fn(async (root: string) => ({ root, kind: 'checkout' })),
     },
   });
   const previous = new ElectronStorage('/project-a');
@@ -61,6 +62,18 @@ async function sourceFixture() {
 }
 
 describe('Electron source selection', () => {
+  it('keeps the current source when the chosen folder is not a game', async () => {
+    const { previous, library, root } = await sourceFixture();
+    vi.mocked(window.electronAPI.resolveGameSource).mockResolvedValueOnce(null);
+    const confirm = vi.fn(() => true);
+    await expect(pickElectronSource(library, confirm, '/wrong-folder')).rejects.toThrow(
+      'Choose an Antistatic installation'
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    expect(root()).toBe('/project-a');
+    expect(library.getBackend()).toBe(previous);
+  });
+
   it('keeps the old project authorized when discarding edits is declined', async () => {
     const { previous, library, root } = await sourceFixture();
     await expect(pickElectronSource(library, () => false)).resolves.toBeNull();

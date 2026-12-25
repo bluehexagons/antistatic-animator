@@ -1,6 +1,7 @@
 import type { EntityData, Animation, AnimationMap } from '../animator/types';
 import type { createTools } from '../animator/api/tools';
 import type { ModelFiles } from '../storage/types';
+import type { GameSource } from '../runtime/game-source';
 import type {
   AgentPlayOptions,
   AgentPlayReady,
@@ -14,6 +15,9 @@ export {};
 declare global {
   interface Window {
     electronAPI: {
+      listGameSources: () => Promise<GameSource[]>;
+      resolveGameSource: (directory: string) => Promise<GameSource | null>;
+      importGamePreview: (root: string) => Promise<string | null>;
       showOpenDialog: (
         config: Electron.OpenDialogOptions
       ) => Promise<Electron.OpenDialogReturnValue>;

@@ -53,10 +53,10 @@ export class ElectronStorage implements StorageBackend {
     }
   }
 
-  async pickDirectory(): Promise<string | null> {
+  async pickDirectory(defaultPath?: string): Promise<string | null> {
     const result = await window.electronAPI.showOpenDialog({
       title: 'Select Antistatic installation or repository directory',
-      defaultPath: this.rootDir || undefined,
+      defaultPath: defaultPath || this.rootDir || undefined,
       properties: ['openDirectory'],
     });
     if (result.filePaths.length === 1) {

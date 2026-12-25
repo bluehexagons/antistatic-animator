@@ -50,6 +50,7 @@ import { StageSceneViewer } from './StageSceneViewer';
 import { StageInspector } from './StageInspector';
 import { StageTimeline } from './StageTimeline';
 import { SourcePicker } from './SourcePicker';
+import type { GameSource } from '../runtime/game-source';
 import { DropZone } from './DropZone';
 import { GameTestPanel } from './GameTestPanel';
 import { useLibrary, useLatest } from './hooks';
@@ -96,8 +97,8 @@ const Shell: React.FC = () => {
   const imported = usePreviewCatalog(modelSource);
   const [previewName, setPreviewName] = useState('');
   const [heldItemName, setHeldItemName] = useState('');
-  const assets = imported?.catalog?.entities ?? [];
-  const moves = state.character && imported?.catalog?.fighterMoves.get(state.character.name);
+  const assets = imported.loaded?.catalog?.entities ?? [];
+  const moves = state.character && imported.loaded?.catalog?.fighterMoves.get(state.character.name);
   const fighterPreview: PreviewFighter | undefined =
     state.character && moves && Object.keys(moves).length
       ? { kind: 'fighter', character: state.character, animations: moves }
@@ -125,6 +126,7 @@ const Shell: React.FC = () => {
   const [liveSync, setLiveSync] = useState(() => getLocalStorageItem(LIVE_SYNC_KEY) === '1');
   const [externalFiles, setExternalFiles] = useState<Set<string>>(() => new Set());
   const [showPicker, setShowPicker] = useState(!library.ready);
+  const [gameSources, setGameSources] = useState<GameSource[]>([]);
   const [mode, setMode] = useState<EditorMode>('character');
 
   // Active selection (derived from animator context)
@@ -147,6 +149,20 @@ const Shell: React.FC = () => {
 
   const gameAvailable = detectCapabilities().hasElectron;
   const gameRoot = library.kind === 'electron' && library.ready ? library.label : '';
+
+  useEffect(() => {
+    if (!showPicker || !gameAvailable || !window.electronAPI?.listGameSources) return;
+    let active = true;
+    void window.electronAPI
+      .listGameSources()
+      .then((sources) => {
+        if (active) setGameSources(sources);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [showPicker, gameAvailable]);
 
   const clearOpenFile = useCallback(() => {
     clearHistory();
@@ -676,21 +692,29 @@ const Shell: React.FC = () => {
     setShowPicker(true);
   }, []);
 
-  const handlePickElectron = useCallback(async () => {
-    try {
-      const backend = await pickElectronSource(library, confirmDiscardChanges);
-      if (!backend) return;
-      clearOpenFile();
-      setExternalFiles(new Set());
-      if (backend.ready) {
-        setLocalStorageItem(ELECTRON_SOURCE_KEY, backend.label);
-        setShowPicker(false);
+  const handlePickElectron = useCallback(
+    async (directory?: string) => {
+      try {
+        const backend = await pickElectronSource(
+          library,
+          confirmDiscardChanges,
+          directory,
+          gameRoot || gameSources[0]?.root
+        );
+        if (!backend) return;
+        clearOpenFile();
+        setExternalFiles(new Set());
+        if (backend.ready) {
+          setLocalStorageItem(ELECTRON_SOURCE_KEY, backend.label);
+          setShowPicker(false);
+        }
+      } catch (err) {
+        console.error('directory selection failed', err);
+        alert(`Unable to open directory: ${(err as Error).message ?? err}`);
       }
-    } catch (err) {
-      console.error('directory selection failed', err);
-      alert(`Unable to open directory: ${(err as Error).message ?? err}`);
-    }
-  }, [clearOpenFile, confirmDiscardChanges]);
+    },
+    [clearOpenFile, confirmDiscardChanges, gameRoot, gameSources]
+  );
 
   const handlePickFsAccess = useCallback(async () => {
     const previous = library.getBackend();
@@ -716,6 +740,7 @@ const Shell: React.FC = () => {
   }, [clearOpenFile, confirmDiscardChanges]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   const handlePickUpload = useCallback(() => {
     fileInputRef.current?.click();
   }, []);
@@ -1172,8 +1197,24 @@ const Shell: React.FC = () => {
                   </select>
                 </label>
               )}
-            {mode === 'character' && imported?.invalid && (
-              <span role="status">Invalid item and NPC preview data</span>
+            {mode === 'character' && gameRoot && imported.loaded && (
+              <button
+                className="btn ghost"
+                type="button"
+                disabled={imported.importing}
+                onClick={() => void imported.importFromGame(gameRoot)}
+              >
+                {imported.importing
+                  ? 'Loading previews…'
+                  : assets.length
+                    ? 'Refresh previews'
+                    : 'Load items & NPCs'}
+              </button>
+            )}
+            {mode === 'character' && (imported.importError || imported.loaded?.invalid) && (
+              <span role="status">
+                {imported.importError ?? 'Invalid item and NPC preview data'}
+              </span>
             )}
             {mode === 'stage' && previewSettings.models && (
               <>
@@ -1393,94 +1434,30 @@ const Shell: React.FC = () => {
         }}
       />
 
-      {showPicker && !library.ready && (
+      <input
+        ref={folderInputRef}
+        type="file"
+        webkitdirectory=""
+        multiple
+        hidden
+        onChange={(event) => {
+          if (event.target.files) void handleUploadFiles(Array.from(event.target.files));
+          event.target.value = '';
+        }}
+      />
+
+      {showPicker && (
         <SourcePicker
           onElectron={handlePickElectron}
           onFsAccess={handlePickFsAccess}
           onUpload={handlePickUpload}
+          onUploadFolder={() => folderInputRef.current?.click()}
+          gameSources={gameSources}
+          activeSource={library.ready ? library.label : undefined}
+          onClose={library.ready ? () => setShowPicker(false) : undefined}
           examples={EXAMPLE_PROJECTS}
           onExample={(id) => void handleLoadExample(id)}
         />
-      )}
-      {showPicker && library.ready && (
-        <div
-          className="sourcePicker"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="switch-source-title"
-          style={{ background: 'rgba(20,23,28,0.85)' }}
-          onClick={() => setShowPicker(false)}
-        >
-          <div className="sourceCard" onClick={(e) => e.stopPropagation()}>
-            <h1 id="switch-source-title">Switch source</h1>
-            <p>
-              Currently loaded: <strong>{library.label}</strong>
-            </p>
-            <div className="sourceOptions">
-              <button
-                className="sourceOption"
-                onClick={handlePickElectron}
-                disabled={!detectCapabilities().hasElectron}
-                aria-label="Open game directory (Electron)"
-              >
-                <span className="icon" aria-hidden="true">
-                  📁
-                </span>
-                <span className="text">
-                  <strong>Open game directory…</strong>
-                  <small>Native (Electron)</small>
-                </span>
-              </button>
-              <button
-                className="sourceOption"
-                onClick={handlePickFsAccess}
-                disabled={!detectCapabilities().hasFsAccess}
-                aria-label="Pick folder (File System Access)"
-              >
-                <span className="icon" aria-hidden="true">
-                  📁
-                </span>
-                <span className="text">
-                  <strong>Pick folder…</strong>
-                  <small>File System Access API</small>
-                </span>
-              </button>
-              <button className="sourceOption" onClick={handlePickUpload} aria-label="Upload files">
-                <span className="icon" aria-hidden="true">
-                  📥
-                </span>
-                <span className="text">
-                  <strong>Drag &amp; drop / upload</strong>
-                  <small>
-                    Files stay local in your browser. Nothing is uploaded. Saves via download.
-                  </small>
-                </span>
-              </button>
-              {EXAMPLE_PROJECTS.map((example) => (
-                <button
-                  key={example.id}
-                  type="button"
-                  className="sourceOption"
-                  onClick={() => void handleLoadExample(example.id)}
-                  aria-label={`Try ${example.name}`}
-                >
-                  <span className="icon" aria-hidden="true">
-                    ✨
-                  </span>
-                  <span className="text">
-                    <strong>{example.name}</strong>
-                    <small>{example.description}</small>
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div style={{ marginTop: 16, textAlign: 'right' }}>
-              <button className="btn ghost" onClick={() => setShowPicker(false)}>
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {showGameTools && gameAvailable && (
