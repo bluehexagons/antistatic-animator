@@ -104,6 +104,10 @@ contextBridge.exposeInMainWorld('nodeAPI', {
     },
     watch,
   },
+  models: {
+    list: (): Promise<string[]> => ipcRenderer.invoke('storage-models-list'),
+    read: (name: string): Promise<string> => ipcRenderer.invoke('storage-models-read', name),
+  },
   path: {
     resolve: (...parts: string[]): string => callSync('path-resolve', ...parts),
     join: (...parts: string[]): string => callSync('path-join', ...parts),

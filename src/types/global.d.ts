@@ -1,5 +1,6 @@
 import type { EntityData, Animation, AnimationMap } from '../animator/types';
 import type { createTools } from '../animator/api/tools';
+import type { ModelFiles } from '../storage/types';
 import type {
   AgentPlayOptions,
   AgentPlayReady,
@@ -50,6 +51,8 @@ declare global {
           ): () => void;
         };
       };
+      /** Read-only access to the selected project's models. */
+      models?: ModelFiles;
       path: {
         resolve: typeof import('path').resolve;
         join: typeof import('path').join;

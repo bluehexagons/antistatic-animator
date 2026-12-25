@@ -1,7 +1,8 @@
 # Live Updates
 
-The intended development loop is now save-to-game rather than a 3D preview.
-The animator writes the same character and stage files that Antistatic loads.
+Use the editor's 3D preview while authoring and live updates to check the same
+edits with Antistatic's renderer and gameplay. The animator writes the same
+character and stage files that Antistatic loads.
 The game can replace live character entities or preview stage visuals when
 those files change.
 

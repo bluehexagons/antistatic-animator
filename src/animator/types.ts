@@ -6,9 +6,10 @@ import type {
   HurtbubbleModelTransformData,
   HurtbubbleModelTranslationData,
 } from './operations/model-transforms';
+import type { StageModel } from '../stage/types';
 
 /** A 3D model attached to a bone (mirrors `PrefabData.models[]`). */
-export type BoneModel = {
+export type BoneModel = Pick<StageModel, 'position' | 'rotation' | 'size' | 'scale'> & {
   name: string;
   alias?: string;
   [prop: string]: unknown;

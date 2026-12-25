@@ -31,6 +31,29 @@ to reopen the saved stage. Folder and Electron sources save to their source.
 The bundled examples are original fixtures. To edit Antistatic's content, open
 the files from your own installation or checkout.
 
+## 3D preview
+
+Open the game root containing `app/characters/data` and `app/assets`. The
+desktop folder picker, browser folder picker, and full-folder drop can all
+read the game’s OBJ and MTL files locally. **3D preview** toggles the models
+under the editing overlay. Stages also offer perspective and stage lighting
+controls. The SVG editor remains available for standalone animation or stage
+files and on devices without WebGL.
+
+Fighter and stage previews work directly with the files in the game. To add
+items, NPCs, and the game-generated fighter item moves, run this once from
+an Animator checkout with dependencies installed:
+
+```bash
+npm run export:preview -- /path/to/antistatic
+```
+
+The command executes selected modules from that game copy and writes a
+data-only `app/assets/models/animator-preview.json` there. Use it with a game
+copy you trust. Reopen the source and use **Preview** to inspect those assets
+and animations. Use **Held item** to attach a prop to the open fighter's grip.
+Re-export after updating the game or changing poses that generated moves use.
+
 For the stage editor and game-runtime acceptance pass, see
 [`docs/stage-authoring-qa.md`](docs/stage-authoring-qa.md).
 For local game hot reload and conflict handling, see
@@ -134,11 +157,10 @@ send the same directive as an HTTP response header.
 - **TypeScript** for type safety
 - **Electron** (with browser/File System Access and upload fallbacks) for file access
 
-The character and stage viewports are 2D authoring proxies. They preview engine
-coordinates, hitbox windows, continuations, smears, and stage animation tracks,
-but do not render Antistatic's 3D meshes, materials, lighting, particles, or
-audio assets. See [`docs/codebase-sync.md`](docs/codebase-sync.md) for the
-current parity audit and known gaps.
+The character and stage viewports use Three.js for project meshes and SVG for
+editing hitboxes, collision, and scene handles. See
+[`docs/codebase-sync.md`](docs/codebase-sync.md) for the current parity audit and
+preview limits.
 
 ## Contributing
 

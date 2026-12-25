@@ -45,7 +45,14 @@ import { KnockbackGizmo } from './stage/KnockbackGizmo';
 import { useWheelZoom } from './camera';
 import { FINE_STEP, nudgeFor, snapTo, tidy } from './keyboard';
 
+import { ModelLayer } from './ModelLayer';
+import { useModelSource, useParts } from './models';
+import { fighterModels } from '../models/placement';
+import { entityParts, fighterParts, heldItemModels, type PreviewItem } from '../models/entities';
+
 export interface StageViewerProps {
+  showModels?: boolean;
+  heldItem?: PreviewItem;
   character: EntityData;
   animation: Animation;
   keyframe: number;
@@ -78,6 +85,8 @@ interface Size {
 
 export const StageViewer: React.FC<StageViewerProps> = ({
   character,
+  showModels = true,
+  heldItem,
   animation,
   keyframe,
   tick,
@@ -175,6 +184,20 @@ export const StageViewer: React.FC<StageViewerProps> = ({
     [animation, character, keyframe, tick]
   );
   const modelDefaults = useMemo(() => modelTransformDefaults(character), [character]);
+  const openModels = useModelSource();
+  const [canDrawModels, setCanDrawModels] = useState(true);
+  const source = showModels && canDrawModels ? openModels : null;
+  const onModelsUnavailable = useCallback(() => setCanDrawModels(false), []);
+  const names = fighterParts(character);
+  if (heldItem) names.push(...entityParts(heldItem));
+  const part = useParts(source, names);
+  const models =
+    source && drawnPose
+      ? fighterModels(character, drawnPose, modelTransforms ?? modelDefaults, part, source.surface)
+      : [];
+  const modeledBones = new Set(models.map(({ key }) => Number(key.split('/')[0])));
+  if (source && drawnPose && heldItem)
+    models.push(...heldItemModels(heldItem, character, drawnPose, part, source.surface));
 
   const hitbubbles = useMemo<Hitbubble[] | null>(() => {
     if (!kf || !objHas(kf, 'hitbubbles')) return null;
@@ -478,7 +501,13 @@ export const StageViewer: React.FC<StageViewerProps> = ({
       const z = zTint(bone.z);
       // If this bone has a non-normal state, override the fill with the state color.
       const useState = state && state.id !== 1 && state.id !== 0;
-      const fill = useState ? state!.color + '55' : z.fill;
+      const fill = modeledBones.has(idx)
+        ? useState
+          ? state!.color + '28'
+          : 'none'
+        : useState
+          ? state!.color + '55'
+          : z.fill;
       const stroke = useState ? state!.color : z.stroke;
       return (
         <polygon
@@ -887,6 +916,18 @@ export const StageViewer: React.FC<StageViewerProps> = ({
 
   return (
     <div ref={containerRef} className="stageCanvas">
+      {models.length > 0 && (
+        <ModelLayer
+          models={models}
+          width={w}
+          height={h}
+          originX={ox}
+          originY={oy}
+          scale={camera.scale}
+          perspective={false}
+          onUnavailable={onModelsUnavailable}
+        />
+      )}
       <svg
         ref={svgRef}
         role="img"

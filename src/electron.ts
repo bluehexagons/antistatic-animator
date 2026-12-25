@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { isApplicationUrl } from './runtime/renderer-policy';
 import { AntistaticProcessManager } from './runtime/antistatic';
 import { writeFileAtomic } from './storage/atomic-write';
+import { isModelAsset, MODEL_FILE_RE } from './storage/types';
 
 const antistatic = new AntistaticProcessManager();
 const applicationUrl = pathToFileURL(path.join(import.meta.dirname, 'index.html')).href;
@@ -28,16 +29,24 @@ const assertTrustedRenderer = (event: StorageIpcEvent): void => {
   }
 };
 
-const storagePath = (event: StorageIpcEvent, value: unknown): string => {
+/** Directories the renderer can both read and write, inside the selected project. */
+const dataDirectories = ['app/characters/data', 'app/assets/stages'];
+/** Models can only be read, and only through the channels below. */
+const modelDirectory = 'app/assets/models';
+
+const storagePath = (
+  event: StorageIpcEvent,
+  value: unknown,
+  directories: readonly string[] = dataDirectories
+): string => {
   assertTrustedRenderer(event);
   if (typeof value !== 'string' || value.trim() === '') throw new Error('storage path is required');
   const root = storageRoots.get(event.sender.id);
   if (!root) throw new Error('storage root has not been selected');
   const candidate = path.resolve(value);
-  const allowedDirectories = [
-    path.resolve(root.requested, 'app/characters/data'),
-    path.resolve(root.requested, 'app/assets/stages'),
-  ];
+  const allowedDirectories = directories.map((directory) =>
+    path.resolve(root.requested, directory)
+  );
   if (
     !allowedDirectories.some(
       (directory) => candidate === directory || candidate.startsWith(`${directory}${path.sep}`)
@@ -274,6 +283,27 @@ ipcMain.on('storage-fs-read', (event, filename: unknown, encoding: unknown) => {
     if (encoding !== 'utf8') throw new Error('only utf8 storage reads are supported');
     return fs.readFileSync(storagePath(event, filename), 'utf8');
   });
+});
+
+const modelPath = (event: StorageIpcEvent, name = ''): string => {
+  assertTrustedRenderer(event);
+  const root = storageRoots.get(event.sender.id);
+  if (!root) throw new Error('storage root has not been selected');
+  return storagePath(event, path.resolve(root.requested, modelDirectory, name), [modelDirectory]);
+};
+
+ipcMain.handle('storage-models-list', async (event) => {
+  const entries = await fs.promises.readdir(modelPath(event), { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile() && MODEL_FILE_RE.test(entry.name))
+    .map((entry) => entry.name);
+});
+
+ipcMain.handle('storage-models-read', (event, name: unknown) => {
+  if (typeof name !== 'string' || !isModelAsset(name)) {
+    throw new Error('only model files can be read from the models directory');
+  }
+  return fs.promises.readFile(modelPath(event, name), 'utf8');
 });
 
 ipcMain.on('storage-fs-write', (event, filename: unknown, content: unknown) => {

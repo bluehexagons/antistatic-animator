@@ -19,7 +19,18 @@ import {
   stageUnits,
   stageWorldBounds,
 } from '../stage/view';
-import type { StageAnimation, StageDocument, StageSelection, Vec2, Vec3 } from '../stage/types';
+import type {
+  StageAnimation,
+  StageDocument,
+  StageModel,
+  StageSelection,
+  Vec2,
+  Vec3,
+} from '../stage/types';
+import { screenBounds, viewAt, type ModelView } from '../models/view';
+import { ModelLayer, type PickModel } from './ModelLayer';
+import { useModelSource, useStageModels } from './models';
+import { defaultPreview, type PreviewSettings } from './preview';
 
 export interface StageSceneViewerProps {
   stage: StageDocument;
@@ -33,6 +44,7 @@ export interface StageSceneViewerProps {
   previewFrame?: number;
   onBeginEdit?: () => void;
   fitRequest?: number;
+  settings?: PreviewSettings;
 }
 
 const ZOOM_LIMITS = [0.1, 8] as const;
@@ -69,11 +81,20 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
   previewFrame = 0,
   onBeginEdit,
   fitRequest = 0,
+  settings = defaultPreview,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const preview = evaluateStageAnimation(stage, previewAnimation, previewFrame);
+  const [canDraw, setCanDraw] = useState(true);
+  const onUnavailable = useCallback(() => setCanDraw(false), []);
+  const openSource = useModelSource();
+  const source = settings.models && canDraw ? openSource : null;
+  const { part, models, lighting } = useStageModels(source, stage, preview);
+  const drawn = new Map(models.map((model) => [model.key, model]));
+  const pickRef = useRef<PickModel>(null);
+  const sourceTransform = (model: StageModel) => stageSourceTransform(model, part(model)?.extent);
   const dragRef = useRef<{
     mode: 'none' | 'pan' | 'object';
     startX: number;
@@ -84,6 +105,8 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
     handle?: DragHandle;
     values?: number[];
     sourceModel?: string;
+    /** How much closer than the center plane it looks. */
+    closer?: number;
     /** Distance already applied, so that a click without movement edits nothing. */
     moved?: Vec2;
   }>({ mode: 'none', startX: 0, startY: 0, camera });
@@ -110,8 +133,26 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
 
   const originX = size.w * (0.5 + camera.x * 0.5);
   const originY = size.h * (0.5 + camera.y * 0.5);
-  const toX = useCallback((x: number) => originX + x * camera.scale, [originX, camera.scale]);
-  const toY = useCallback((y: number) => originY + y * camera.scale, [originY, camera.scale]);
+  const view: ModelView = {
+    width: size.w,
+    height: size.h,
+    scale: camera.scale,
+    originX,
+    originY,
+    perspective: source !== null && settings.stagePerspective,
+  };
+  /** Screen positions at a depth, or null behind the camera. */
+  const atDepth = (z: number) => {
+    const flat = viewAt(view, z);
+    return (
+      flat && {
+        scale: flat.scale,
+        toX: (x: number) => flat.originX + x * flat.scale,
+        toY: (y: number) => flat.originY + y * flat.scale,
+      }
+    );
+  };
+  const { toX, toY } = atDepth(0)!;
   const worldAt = useCallback(
     (clientX: number, clientY: number) => {
       const bounds = svgRef.current!.getBoundingClientRect();
@@ -143,7 +184,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
           const model = stage.scene.models?.find(
             (value) => value.id.trim() === source.model.trim()
           );
-          const transform = model && stageSourceTransform(model);
+          const transform = model && sourceTransform(model);
           return transform ? [transform.forward(source.localPosition ?? [0, 0, 0])] : [];
         }
         return item ? [[...(item.position ?? [0, 0, 0])]] : [];
@@ -241,7 +282,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
           const model = stage.scene.models?.find(
             (value) => value.id.trim() === source.model.trim()
           );
-          const transform = model && stageSourceTransform(model);
+          const transform = model && sourceTransform(model);
           if (transform) {
             const start = positions[0] as Vec3;
             const angle = preview.rotations.get(model!.id) ?? 0;
@@ -294,13 +335,16 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
     )
       return;
     const start = worldAt(event.clientX, event.clientY);
+    const positions = snapshotPositions(target);
+    const depth = positions[0]?.[2] ?? 0;
     dragRef.current = {
       mode: 'object',
       startX: start.x,
       startY: start.y,
       camera,
       selection: target,
-      positions: snapshotPositions(target),
+      positions,
+      closer: (viewAt(view, depth) ?? view).scale / camera.scale,
       handle,
       values,
       sourceModel:
@@ -313,7 +357,21 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
   };
 
   const handlePointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
-    if (event.button === 0) onSelect({ kind: 'stage' });
+    if (event.button === 0) {
+      const bounds = event.currentTarget.getBoundingClientRect();
+      const key = pickRef.current?.(event.clientX - bounds.left, event.clientY - bounds.top) ?? '';
+      const [kind] = key.split('/', 1);
+      const id = key.slice(kind.length + 1);
+      if (!key) onSelect({ kind: 'stage' });
+      else if (kind !== 'model') onSelect({ kind: 'collision', id });
+      else {
+        const model = stage.scene.models!.find((item) => item.id.trim() === id)!;
+        // Models cover most of the view, so only one that is already selected moves.
+        if (selected(selection, 'model', model.id))
+          beginObjectDrag(event, { kind: 'model', id: model.id });
+        else onSelect({ kind: 'model', id: model.id });
+      }
+    }
     if (event.button !== 1 && event.button !== 2) return;
     dragRef.current = {
       mode: 'pan',
@@ -336,7 +394,9 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
       const current = worldAt(event.clientX, event.clientY);
       const step = event.altKey ? FINE_STEP : 1;
       const handle = drag.handle ?? 'move';
-      const [unitX, unitY] = dragUnits(drag.selection, handle);
+      const [unitX, unitY] = dragUnits(drag.selection, handle).map(
+        (unit) => unit * (drag.closer ?? 1)
+      );
       const dx = snapTo((current.x - drag.startX) / unitX, step);
       const dy = snapTo((current.y - drag.startY) / unitY, step);
       const [lastX, lastY] = drag.moved ?? [0, 0];
@@ -364,6 +424,15 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
 
   return (
     <div className="stageCanvas" ref={containerRef}>
+      {source && models.length > 0 && (
+        <ModelLayer
+          {...view}
+          models={models}
+          lighting={settings.stageLight ? lighting : null}
+          pickRef={pickRef}
+          onUnavailable={onUnavailable}
+        />
+      )}
       <svg
         ref={svgRef}
         role="img"
@@ -435,6 +504,10 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
           const dimensions = modelHalfExtents(model);
           const { size } = model;
           const active = selected(selection, 'model', model.id);
+          const at = atDepth(position[2]);
+          if (!at) return null;
+          const { toX, toY, scale } = at;
+          const mesh = drawn.get(`model/${model.id.trim()}`);
           const emissions = (
             stageMaterialSlots(stage, model).length ? stageMaterialSlots(stage, model) : ['']
           ).map(
@@ -459,37 +532,45 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
               data-emission-strength={emission.emissiveStrength}
               onPointerDown={(event) => beginObjectDrag(event, { kind: 'model', id: model.id })}
             >
-              <rect
-                transform={
-                  preview.rotations.has(model.id)
-                    ? `rotate(${(preview.rotations.get(model.id)! * 180) / Math.PI} ${toX(position[0])} ${toY(position[1])})`
-                    : undefined
-                }
-                x={toX(position[0] - dimensions[0])}
-                y={toY(position[1] - dimensions[1])}
-                width={Math.max(8, dimensions[0] * 2 * camera.scale)}
-                height={Math.max(8, dimensions[1] * 2 * camera.scale)}
-                fill={swatch}
-                fillOpacity={
-                  emitting
-                    ? Math.min(
-                        0.85,
-                        0.18 +
-                          Math.log2(
-                            1 + Math.max(...emission.emissive) * emission.emissiveStrength
-                          ) *
-                            0.12
-                      )
-                    : active
-                      ? 0.3
-                      : 0.1
-                }
-                stroke={swatch}
-                strokeOpacity={active ? 1 : 0.45}
-              />
+              {mesh && active && (
+                <rect
+                  className="stageModelBounds"
+                  {...screenBounds(view, mesh.part, mesh.matrix)}
+                />
+              )}
+              {!mesh && (
+                <rect
+                  transform={
+                    preview.rotations.has(model.id)
+                      ? `rotate(${(preview.rotations.get(model.id)! * 180) / Math.PI} ${toX(position[0])} ${toY(position[1])})`
+                      : undefined
+                  }
+                  x={toX(position[0] - dimensions[0])}
+                  y={toY(position[1] - dimensions[1])}
+                  width={Math.max(8, dimensions[0] * 2 * scale)}
+                  height={Math.max(8, dimensions[1] * 2 * scale)}
+                  fill={swatch}
+                  fillOpacity={
+                    emitting
+                      ? Math.min(
+                          0.85,
+                          0.18 +
+                            Math.log2(
+                              1 + Math.max(...emission.emissive) * emission.emissiveStrength
+                            ) *
+                              0.12
+                        )
+                      : active
+                        ? 0.3
+                        : 0.1
+                  }
+                  stroke={swatch}
+                  strokeOpacity={active ? 1 : 0.45}
+                />
+              )}
               <text x={toX(position[0]) + 5} y={toY(position[1]) - 6} className="stageObjectLabel">
                 {model.id}
-                {!model.primitive ? ' · imported mesh proxy' : ''}
+                {!mesh && !model.primitive ? ' · imported mesh proxy' : ''}
                 {emitting ? ` · emission ×${Number(emission.emissiveStrength.toFixed(2))}` : ''}
               </text>
               {active && size && (
@@ -573,14 +654,17 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
           const position = volume.position ?? [0, 0, 0];
           const active = selected(selection, 'fogVolume', volume.id);
           const radius = volume.radius ?? 50;
+          const at = atDepth(position[2]);
+          if (!at) return null;
+          const { toX, toY, scale } = at;
           return (
             <g key={volume.id}>
               <circle
                 cx={toX(position[0])}
                 cy={toY(position[1])}
-                r={Math.max(6, radius * camera.scale)}
+                r={Math.max(6, radius * scale)}
                 fill="var(--accent-warm)"
-                fillOpacity={active ? 0.2 : 0.08}
+                fillOpacity={active ? 0.2 : source ? 0 : 0.08}
                 stroke="var(--accent-warm)"
                 strokeOpacity={active ? 1 : 0.45}
                 pointerEvents="stroke"
@@ -608,9 +692,12 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
           const position = emitter.position ?? [0, 0, 0];
           const dimensions = emitter.size ?? [20, 20, 20];
           const active = selected(selection, 'particleEmitter', emitter.id);
+          const at = atDepth(position[2]);
+          if (!at) return null;
+          const { toX, toY, scale } = at;
           const common = {
             fill: 'var(--hit)',
-            fillOpacity: active ? 0.2 : 0.08,
+            fillOpacity: active ? 0.2 : source ? 0 : 0.08,
             stroke: 'var(--hit)',
             strokeOpacity: active ? 1 : 0.5,
             pointerEvents: 'stroke' as const,
@@ -623,16 +710,16 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
                 <ellipse
                   cx={toX(position[0])}
                   cy={toY(position[1])}
-                  rx={Math.max(6, dimensions[0] * camera.scale)}
-                  ry={Math.max(6, dimensions[1] * camera.scale)}
+                  rx={Math.max(6, dimensions[0] * scale)}
+                  ry={Math.max(6, dimensions[1] * scale)}
                   {...common}
                 />
               ) : (
                 <rect
                   x={toX(position[0] - dimensions[0])}
                   y={toY(position[1] - dimensions[1])}
-                  width={Math.max(8, dimensions[0] * 2 * camera.scale)}
-                  height={Math.max(8, dimensions[1] * 2 * camera.scale)}
+                  width={Math.max(8, dimensions[0] * 2 * scale)}
+                  height={Math.max(8, dimensions[1] * 2 * scale)}
                   {...common}
                 />
               )}
@@ -660,7 +747,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
           const source = light.emissionSource;
           const model =
             source && stage.scene.models?.find((item) => item.id.trim() === source.model.trim());
-          const transform = model && stageSourceTransform(model);
+          const transform = model && sourceTransform(model);
           const world = transform?.forward(source?.localPosition ?? [0, 0, 0]);
           const base = model && modelPositionToWorld(model.position ?? [0, 0, 0]);
           const animated = model && preview.models.get(model.id);
@@ -678,7 +765,9 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
                 ]
               : (animated ?? base)
             : (light.position ?? [0, 0, 0]);
-          if (!position) return null;
+          const at = position && atDepth(position[2]);
+          if (!at) return null;
+          const { toX, toY, scale } = at;
           const emission =
             model && source
               ? (preview.materials.get(model.id)?.get(source.materialSlot.trim()) ??
@@ -690,15 +779,15 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
           const energy =
             (light.intensity ?? 1) *
             (emission ? emission.emissiveStrength * Math.max(...emission.emissive) : 1);
-          const opacity = Math.min(0.4, 0.04 + Math.log2(1 + Math.max(0, energy)) * 0.025);
+          // Without models this stands in for the light, so it has to be seen.
+          const opacity =
+            Math.min(0.4, 0.04 + Math.log2(1 + Math.max(0, energy)) * 0.025) * (source ? 0.4 : 1);
           const active = selected(selection, 'pointLight', light.id);
-          const displayRadius = Math.max(
-            10,
-            Math.min(80, (light.range ?? 100) * camera.scale * 0.12)
-          );
+          const displayRadius = Math.max(10, Math.min(80, (light.range ?? 100) * scale * 0.12));
           return (
             <g
               key={light.id}
+              className={`stageLight ${active ? 'active' : ''}`}
               data-light={light.id}
               data-source-proxy={!!source && !transform}
               onPointerDown={(event) =>
@@ -810,7 +899,11 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
         ))}
       </svg>
       <div className="stageViewerLegend">
-        SVG authoring proxy · emission swatches and source markers · no PBR shading or bloom
+        {models.length > 0
+          ? 'Imported meshes · preview lighting'
+          : settings.models && !canDraw
+            ? 'WebGL unavailable · showing the authoring overlay'
+            : 'SVG authoring overlay · no PBR shading or bloom'}
       </div>
     </div>
   );

@@ -42,6 +42,10 @@ import { Sidebar } from './Sidebar';
 import { Inspector } from './Inspector';
 import { Timeline, type LoopMode } from './Timeline';
 import { StageViewer } from './StageViewer';
+import { useModelSource, usePreviewCatalog } from './models';
+import type { PreviewFighter } from '../models/entities';
+import { EntityPreview } from './EntityPreview';
+import { defaultPreview } from './preview';
 import { StageSceneViewer } from './StageSceneViewer';
 import { StageInspector } from './StageInspector';
 import { StageTimeline } from './StageTimeline';
@@ -88,6 +92,28 @@ const Shell: React.FC = () => {
   const charactersChanged = changedAnimations.size > 0;
   const saveDirty = charactersChanged || stageChanged;
   useLibrary(); // subscribe
+  const modelSource = useModelSource();
+  const imported = usePreviewCatalog(modelSource);
+  const [previewName, setPreviewName] = useState('');
+  const [heldItemName, setHeldItemName] = useState('');
+  const assets = imported?.catalog?.entities ?? [];
+  const moves = state.character && imported?.catalog?.fighterMoves.get(state.character.name);
+  const fighterPreview: PreviewFighter | undefined =
+    state.character && moves && Object.keys(moves).length
+      ? { kind: 'fighter', character: state.character, animations: moves }
+      : undefined;
+  const entityPreview =
+    previewName === 'moves'
+      ? fighterPreview
+      : assets.find(({ character }) => `asset:${character.name}` === previewName);
+  useEffect(() => {
+    setPreviewName('');
+    setHeldItemName('');
+  }, [modelSource]);
+  const held = assets.find(({ character }) => character.name === heldItemName);
+  const heldItem = held?.kind === 'item' ? held : undefined;
+
+  const [previewSettings, setPreviewSettings] = useState(defaultPreview);
 
   // UI-only state
   const [showGrid, setShowGrid] = useState(true);
@@ -910,6 +936,7 @@ const Shell: React.FC = () => {
   const handleSaveRef = useLatest(handleSave);
   const onKeyframeSelectRef = useLatest(onKeyframeSelect);
   const setTickRef = useLatest(setTick);
+  const assetPreviewRef = useLatest(entityPreview);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -937,7 +964,8 @@ const Shell: React.FC = () => {
       }
       // Keyframe stepping on , / . (video-style) — arrows are reserved for
       // nudging the selected hurtbubble(s).
-      const kfs = mode === 'character' ? s.animation?.keyframes : undefined;
+      const kfs =
+        mode === 'character' && !assetPreviewRef.current ? s.animation?.keyframes : undefined;
       if (kfs && (e.key === ',' || e.key === '.') && isPlainShortcut(e) && !e.altKey) {
         const next = s.keyframe + (e.key === '.' ? 1 : -1);
         if (next >= 0 && next < kfs.length) {
@@ -998,13 +1026,22 @@ const Shell: React.FC = () => {
 
       <Sidebar
         mode={mode}
-        onModeChange={setMode}
+        onModeChange={(next) => {
+          setPreviewName('');
+          setMode(next);
+        }}
         files={files}
         selectedFile={selectedFile}
-        onSelectFile={handleSelectFile}
+        onSelectFile={(file) => {
+          setPreviewName('');
+          handleSelectFile(file);
+        }}
         animations={animationList}
         selectedAnimation={state.animationName || null}
-        onSelectAnimation={handleSelectAnimation}
+        onSelectAnimation={(name) => {
+          setPreviewName('');
+          handleSelectAnimation(name);
+        }}
         animationKeyframeCounts={animationKeyframeCounts}
         changedAnimations={changedAnimations}
         onAddAnimation={handleAddAnimation}
@@ -1023,27 +1060,37 @@ const Shell: React.FC = () => {
         onDeleteStageItem={handleDeleteStageItem}
       />
 
-      <main className="stage">
+      <main className={entityPreview && mode === 'character' ? 'stage assetPreview' : 'stage'}>
         <div className="stageHeader">
           <div className="stageIdentity">
             <span className="stageModeTag">
-              {mode === 'stage' ? 'Scene workspace' : 'Animation workspace'}
+              {mode === 'stage'
+                ? 'Scene workspace'
+                : entityPreview
+                  ? 'Read-only preview'
+                  : 'Animation workspace'}
             </span>
             <div className="crumbs">
               <span>
                 {mode === 'stage'
                   ? state.stageFile.replace(/^stages\//, '') || 'No stage'
-                  : (selectedFile ?? 'No character')}
+                  : (entityPreview?.character.name ?? selectedFile ?? 'No character')}
               </span>
               <span className="sep">›</span>
               <strong>
                 {mode === 'stage'
                   ? (state.stageSelection.id ?? state.stageSelection.kind)
-                  : state.animationName || '—'}
+                  : entityPreview
+                    ? entityPreview.kind === 'fighter'
+                      ? 'Item moves'
+                      : entityPreview.kind === 'npc'
+                        ? 'NPC'
+                        : 'Item'
+                    : state.animationName || '—'}
               </strong>
             </div>
           </div>
-          <div className="stageStats">
+          <div className="stageStats" hidden={Boolean(entityPreview && mode === 'character')}>
             <span>
               <strong>{state.camera.scale.toFixed(1)}×</strong> zoom
             </span>
@@ -1060,7 +1107,116 @@ const Shell: React.FC = () => {
             )}
           </div>
         </div>
-        {mode === 'stage' && hasStage ? (
+        {modelSource && (mode === 'stage' ? hasStage : true) && (
+          <div className="previewControls">
+            <label>
+              <input
+                type="checkbox"
+                checked={previewSettings.models}
+                onChange={(event) =>
+                  setPreviewSettings({ ...previewSettings, models: event.target.checked })
+                }
+              />
+              3D preview
+            </label>
+            {mode === 'character' && assets.length > 0 && (
+              <label>
+                Preview
+                <select
+                  value={entityPreview ? previewName : ''}
+                  onChange={(event) => {
+                    setPlaying(false);
+                    setPreviewName(event.target.value);
+                  }}
+                >
+                  <option value="">Open animation</option>
+                  {fighterPreview && <option value="moves">Fighter item moves</option>}
+                  <optgroup label="Items">
+                    {assets
+                      .filter(({ kind }) => kind === 'item')
+                      .map(({ character }) => (
+                        <option key={character.name} value={`asset:${character.name}`}>
+                          {character.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                  <optgroup label="NPCs">
+                    {assets
+                      .filter(({ kind }) => kind === 'npc')
+                      .map(({ character }) => (
+                        <option key={character.name} value={`asset:${character.name}`}>
+                          {character.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                </select>
+              </label>
+            )}
+            {mode === 'character' &&
+              hasAnimation &&
+              (!entityPreview || entityPreview.kind === 'fighter') &&
+              Boolean(state.character?.itemGrip) &&
+              assets.some(({ kind }) => kind === 'item') && (
+                <label>
+                  Held item
+                  <select
+                    value={heldItem?.character.name ?? ''}
+                    onChange={(event) => setHeldItemName(event.target.value)}
+                  >
+                    <option value="">None</option>
+                    {assets
+                      .filter(({ kind }) => kind === 'item')
+                      .map(({ character }) => (
+                        <option key={character.name}>{character.name}</option>
+                      ))}
+                  </select>
+                </label>
+              )}
+            {mode === 'character' && imported?.invalid && (
+              <span role="status">Invalid item and NPC preview data</span>
+            )}
+            {mode === 'stage' && previewSettings.models && (
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={previewSettings.stagePerspective}
+                    onChange={(event) =>
+                      setPreviewSettings({
+                        ...previewSettings,
+                        stagePerspective: event.target.checked,
+                      })
+                    }
+                  />
+                  Perspective
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={previewSettings.stageLight}
+                    onChange={(event) =>
+                      setPreviewSettings({ ...previewSettings, stageLight: event.target.checked })
+                    }
+                  />
+                  Stage lighting
+                </label>
+              </>
+            )}
+          </div>
+        )}
+        {mode === 'character' && entityPreview && modelSource ? (
+          <ErrorBoundary label="Entity preview">
+            <EntityPreview
+              key={previewName}
+              entity={entityPreview}
+              source={modelSource}
+              showModels={previewSettings.models}
+              showHitboxes={showHitboxes}
+              heldItem={heldItem}
+              onClose={() => setPreviewName('')}
+            />
+          </ErrorBoundary>
+        ) : mode === 'stage' && hasStage ? (
           <ErrorBoundary label="Stage scene">
             <StageSceneViewer
               stage={state.stage!}
@@ -1079,11 +1235,14 @@ const Shell: React.FC = () => {
                 setStagePlaying(false);
               }}
               fitRequest={stageFitRequest}
+              settings={previewSettings}
             />
           </ErrorBoundary>
         ) : mode === 'character' && hasAnimation ? (
           <ErrorBoundary label="Stage">
             <StageViewer
+              showModels={previewSettings.models}
+              heldItem={heldItem}
               character={state.character!}
               animation={state.animation!}
               keyframe={state.keyframe}
@@ -1121,7 +1280,20 @@ const Shell: React.FC = () => {
         )}
       </main>
 
-      {mode === 'stage' && hasStage ? (
+      {mode === 'character' && entityPreview ? (
+        <aside className="inspector">
+          <div className="section">
+            <div className="sectionHeader">
+              {entityPreview.kind === 'item'
+                ? 'Item preview'
+                : entityPreview.kind === 'npc'
+                  ? 'NPC preview'
+                  : 'Fighter item moves'}
+            </div>
+            <div className="sectionBody">Read-only data from the open game source.</div>
+          </div>
+        </aside>
+      ) : mode === 'stage' && hasStage ? (
         <ErrorBoundary label="Stage inspector">
           <StageInspector
             stage={state.stage!}
@@ -1162,7 +1334,7 @@ const Shell: React.FC = () => {
         </aside>
       )}
 
-      {mode === 'stage' && hasStage ? (
+      {mode === 'character' && entityPreview ? null : mode === 'stage' && hasStage ? (
         <ErrorBoundary label="Stage timeline">
           <StageTimeline
             stage={state.stage!}

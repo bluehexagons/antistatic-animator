@@ -119,7 +119,7 @@ to verify runtime collision, effects, and visual parity.
 Stage edits already flow through `App.onStageChange` into `SET_STAGE` history,
 validation, and `renderStageFile` for save. `evaluateStageAnimation` exposes
 sampled emission by model ID and original source slot in `preview.materials`;
-this is a read-only SVG preview result, not a second saved document. The additive
+the 3D and SVG viewports use this read-only result. The additive
 material track stores `target.kind = "material"`, `id`, `materialSlot`, and
 `property` (`emissive` or `emissiveStrength`), with `{time, value}` keyframes.
 Existing position tracks retain `{time, position}`.

@@ -29,7 +29,27 @@ export interface StorageBackend {
 
   /** Optional cooperative watch — returns an unsubscribe handle. */
   watch?(name: string, listener: () => void): () => void;
+
+  /** The project's 3D models, when this source can reach them. They are only ever read. */
+  readonly models?: ModelFiles;
 }
+
+/** Read-only access to the OBJ and MTL files in `app/assets/models`. */
+export interface ModelFiles {
+  /** File names, without the directory. */
+  list(): Promise<string[]>;
+  /** Text of one of those files, or of {@link MODEL_MANIFEST}. */
+  read(name: string): Promise<string>;
+}
+
+/** Lists the objects inside each generated model file. */
+export const MODEL_MANIFEST = 'high/manifest.json';
+export const PREVIEW_DATA = 'animator-preview.json';
+export const MODEL_FILE_RE = /^[\w.-]+\.(?:obj|mtl)$/i;
+export const isModelAsset = (name: string): boolean =>
+  name === MODEL_MANIFEST ||
+  name === PREVIEW_DATA ||
+  MODEL_FILE_RE.test(name.replace(/^high\//, ''));
 
 export interface StorageCapabilities {
   hasElectron: boolean;

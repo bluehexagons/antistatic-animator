@@ -4,10 +4,11 @@
  */
 
 import { DATA_FILE_RE } from '../utils';
-import type { StorageBackend } from './types';
+import { isModelAsset, MODEL_FILE_RE, type ModelFiles, type StorageBackend } from './types';
 
 const CHAR_PATH = ['app', 'characters', 'data'];
 const STAGE_PATH = ['app', 'assets', 'stages'];
+const MODEL_PATH = ['app', 'assets', 'models'];
 const STAGE_FILE_PREFIX = 'stages/';
 
 // File System Access API typings vary by TS lib version; declare what we need.
@@ -50,6 +51,33 @@ export class FsAccessStorage implements StorageBackend {
   private stageHandle: FsDirHandle | null = null;
   private rootHandle: FsDirHandle | null = null;
   private rootName = '';
+
+  get models(): ModelFiles | undefined {
+    const root = this.rootHandle;
+    if (!root) return undefined;
+    const open = async (segments: string[]): Promise<FsDirHandle> => {
+      let directory = root;
+      for (const segment of [...MODEL_PATH, ...segments]) {
+        directory = await directory.getDirectoryHandle(segment);
+      }
+      return directory;
+    };
+    return {
+      list: async () => {
+        const names: string[] = [];
+        for await (const entry of (await open([])).values()) {
+          if (entry.kind === 'file' && MODEL_FILE_RE.test(entry.name)) names.push(entry.name);
+        }
+        return names;
+      },
+      read: async (name) => {
+        if (!isModelAsset(name)) throw new Error('unsupported model asset');
+        const segments = name.split('/');
+        const file = segments.pop()!;
+        return (await (await (await open(segments)).getFileHandle(file)).getFile()).text();
+      },
+    };
+  }
 
   get ready() {
     return !!this.charHandle || !!this.stageHandle;

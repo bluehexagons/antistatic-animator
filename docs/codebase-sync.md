@@ -83,18 +83,24 @@ Linked lights forbid top-level `position` and `color`.
 The inspector preserves and edits the source object as JSON. Adding a source to
 a standalone light clears its world position and color. Model renames update
 source references; deleting a source model also deletes its linked lights.
-Validation checks model IDs and the known primitive slot. Imported mesh slot
-inventories are not loaded, and sparse `materialSlots`/`paletteSlots` overrides
-cannot establish that a source slot is absent; the game validates those assets.
+Validation checks model IDs and the known primitive slot. Sparse
+`materialSlots`/`paletteSlots` overrides do not describe a complete mesh slot
+inventory. The game validates those assets.
 
-Linked lights remain selectable in the sidebar, but their viewport handles are
-hidden and the inspector explains why. The SVG proxy does not evaluate exact
-mesh transforms, material emission, or illumination.
+Linked lights remain selectable in the sidebar. A loaded mesh lets the 3D
+preview evaluate the material slot and transform the light with the model.
+The viewport can move the local offset of static models with known bounds.
 
 ## Known Gaps
 
-- The viewport uses an SVG authoring preview. Live updates let you see edits
-  with the game's renderer.
+- The viewport reads meshes and material values from the selected game
+  directory. The preview uses imported material colors and approximates
+  lighting, transparency and attached meshes. Fighter palette scripts,
+  procedural surfaces, shadows, fog volumes, particles, and animated game
+  effects need the game's renderer. Live updates support that workflow.
+- Item and NPC previews require the game's local preview export. The export
+  captures NPC meshes in place and records the game's generated item moves.
+  Held items use the selected fighter's grip point and the item's model grip.
 - Audio fields can be edited but audio assets are not discovered or played.
 - Runtime handler functions are evaluated by the game. The editor suggests the
   names already used in each handler field of the open animation file and
@@ -106,9 +112,8 @@ mesh transforms, material emission, or illumination.
 - Stage `autoplay`, `randomStart`, and some runtime lighting/material transforms
   are preserved but not fully simulated. The preview does not move the mirrored
   copy of an animated segment on a symmetric stage.
-- Mesh material files are not read. Loading fails in the game when a stage makes a
-  slot translucent, through `opacity` or a palette color's alpha, when its mesh
-  gives that slot a `procedural_surface`. The editor cannot warn about this.
+- The game rejects a translucent slot when the imported mesh gives it a
+  `procedural_surface`. The editor leaves that compatibility check to the game.
 - Stage wind zones remain JSON-authored and preserved; dedicated inspector and
   viewport controls remain future work.
 - JSONC saves preserve untouched document structure. Adding, removing, or

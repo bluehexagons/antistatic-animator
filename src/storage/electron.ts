@@ -3,7 +3,7 @@
  * via the preload-exposed Node fs API.
  */
 
-import type { StorageBackend } from './types';
+import type { ModelFiles, StorageBackend } from './types';
 
 const CHAR_SUBDIR = 'app/characters/data';
 const STAGE_SUBDIR = 'app/assets/stages';
@@ -25,6 +25,10 @@ export class ElectronStorage implements StorageBackend {
 
   get ready() {
     return this.hasDataDir(this.charDir) || this.hasDataDir(this.stageDir);
+  }
+
+  get models(): ModelFiles | undefined {
+    return this.ready ? window.nodeAPI.models : undefined;
   }
 
   get label() {

@@ -41,23 +41,26 @@
     "lint:fix": "oxlint src scripts vite.config.mts vitest.config.mts rolldown.config.mjs packager.config.js --fix --deny-warnings",
     "format": "oxfmt src scripts index.html package.json vite.config.mts vitest.config.mts rolldown.config.mjs packager.config.js",
     "format:check": "oxfmt --check src scripts index.html package.json vite.config.mts vitest.config.mts rolldown.config.mjs packager.config.js",
-    "prepare": "husky"
+    "prepare": "husky",
+    "export:preview": "node scripts/export-preview.mjs"
   },
   "dependencies": {
     "@bluehexagons/easing": "https://codeload.github.com/bluehexagons/easing/tar.gz/refs/tags/v0.6.0",
     "ajv": "^8.20.0",
-    "jsonc-parser": "^3.3.1"
+    "gl-matrix": "^3.4.4",
+    "jsonc-parser": "^3.3.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.4.0",
     "@vitest/coverage-v8": "^5.1.2",
     "@vitest/ui": "^5.1.2",
     "electron": "^45.8.2",
     "electron-devtools-installer": "^4.0.0",
-    "gl-matrix": "^3.4.4",
     "happy-dom": "^21.0.4",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.1",

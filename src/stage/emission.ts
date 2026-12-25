@@ -9,10 +9,18 @@ export const BLOOM_BOUNDS = {
   radius: [0.25, 4],
 } as const;
 
-/** Source names are independent of the replacement finish's name. No asset inventory is implied. */
-export const stageMaterialSlots = (stage: StageDocument, model: StageModel): string[] =>
+/**
+ * Source names are independent of the replacement finish's name. `own` are the
+ * slots of the model itself, which are only known once it loads.
+ */
+export const stageMaterialSlots = (
+  stage: StageDocument,
+  model: StageModel,
+  own: readonly string[] = []
+): string[] =>
   [
     ...new Set([
+      ...own,
       ...(model.primitive ? ['PrimitiveDefault'] : []),
       ...Object.keys(model.materialSlots ?? {}),
       ...Object.keys(model.paletteSlots ?? {}),
@@ -82,13 +90,16 @@ export const emissionSwatch = (rgb: Vec3, strength: number): string => {
   return `rgb(${rgb.map((value) => Math.round(Math.pow(Math.max(0, (value * strength) / peak), 1 / 2.2) * 255)).join(', ')})`;
 };
 
-/** Exact static box transform; imported bounds, other primitives and spins need game assets/runtime. */
+/**
+ * Exact static transform. `extent` is what the model's `size` is measured
+ * against, which imported models only have once they load. Spins need the game.
+ */
 export const stageSourceTransform = (
-  model: StageModel
+  model: StageModel,
+  extent = model.primitive?.type === 'box' ? 1 : 0
 ): { forward: (point: Vec3) => Vec3; inverse: (point: Vec3) => Vec3 } | undefined => {
-  if (model.primitive?.type !== 'box' || model.angularVelocity?.some((value) => value !== 0))
-    return undefined;
-  const scale = (model.size ?? [1, 1, 1]).map(
+  if (!(extent > 0) || model.angularVelocity?.some((value) => value !== 0)) return undefined;
+  const scale = (model.size?.map((value) => value / extent) ?? [1, 1, 1]).map(
     (value, axis) =>
       // Model.build reflects Y; the stage prefab reflects local Z before TRS.
       value * (model.scale?.[axis] ?? 1) * (axis === 0 ? 1 : -1)

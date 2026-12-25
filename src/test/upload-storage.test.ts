@@ -41,6 +41,38 @@ describe('UploadStorage', () => {
     expect(readManifest).not.toHaveBeenCalled();
   });
 
+  it('accesses a game folder’s preview files on demand without listing them as documents', async () => {
+    const dropped = (path: string, content: string) => {
+      const file = new File([content], path.split('/').at(-1)!);
+      Object.defineProperty(file, 'webkitRelativePath', { value: path });
+      return file;
+    };
+    const model = dropped('game/app/assets/models/sample.obj', 'o Sample');
+    const preview = dropped(
+      'game/app/assets/models/animator-preview.json',
+      '{"version":1,"entities":[]}'
+    );
+    const other = dropped('game/node_modules/fixture/package.json', '{}');
+    const modelRead = vi.spyOn(model, 'text');
+    const otherRead = vi.spyOn(other, 'text');
+    const storage = new UploadStorage();
+    await storage.loadFiles([
+      model,
+      preview,
+      other,
+      dropped('game/app/characters/data/fighter.json', '{}'),
+    ]);
+
+    expect(modelRead).not.toHaveBeenCalled();
+    expect(otherRead).not.toHaveBeenCalled();
+    await expect(storage.list()).resolves.toEqual(['fighter.json']);
+    await expect(storage.models?.list()).resolves.toEqual(['sample.obj']);
+    await expect(storage.models?.read('sample.obj')).resolves.toBe('o Sample');
+    await expect(storage.models?.read('animator-preview.json')).resolves.toContain('entities');
+    await storage.loadFiles([new File(['{}'], 'other.json')]);
+    expect(storage.models).toBeUndefined();
+  });
+
   it('recognizes standalone JSONC stages after a browser download', async () => {
     const storage = new UploadStorage();
     const stage = '// stage note\n{"name":"Hazard Lab","scene":{"schemaVersion":2}}';

@@ -8,7 +8,7 @@
 
 import { DATA_FILE_RE } from '../utils';
 import { parse } from 'jsonc-parser';
-import type { StorageBackend } from './types';
+import { isModelAsset, MODEL_FILE_RE, type ModelFiles, type StorageBackend } from './types';
 
 export interface UploadContent {
   path: string;
@@ -16,13 +16,28 @@ export interface UploadContent {
 }
 
 const MODEL_DIRECTORY = /(?:^|[\\/])app[\\/]assets[\\/]models[\\/]/i;
+const GAME_DATA_DIRECTORY = /(?:^|\/)app\/(?:characters\/data|assets\/stages)\/[^/]+$/i;
 
 export class UploadStorage implements StorageBackend {
   readonly kind = 'upload' as const;
   readonly canSave = true; // saves through download
 
   private files = new Map<string, string>();
+  private modelAssets = new Map<string, File>();
   private dirLabel = '';
+
+  get models(): ModelFiles | undefined {
+    const assets = this.modelAssets;
+    if (!assets.size) return undefined;
+    return {
+      list: async () => [...assets.keys()].filter((name) => MODEL_FILE_RE.test(name)),
+      read: async (name) => {
+        const file = assets.get(name);
+        if (!file) throw new Error(`model asset not loaded: ${name}`);
+        return file.text();
+      },
+    };
+  }
 
   get ready() {
     return this.files.size > 0;
@@ -34,14 +49,33 @@ export class UploadStorage implements StorageBackend {
 
   /** Load a flat list of files (basename → content) into memory. */
   async loadFiles(files: File[], label?: string): Promise<number> {
-    const accepted = files.filter((f) => DATA_FILE_RE.test(f.name));
     const contents: UploadContent[] = [];
-    for (const f of accepted) {
-      const relativePath = (f as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
-      if (MODEL_DIRECTORY.test(relativePath)) continue;
-      contents.push({ path: relativePath || f.name, content: await f.text() });
+    const modelAssets = new Map<string, File>();
+    const entries = files.map((file) => ({
+      file,
+      path: (file.webkitRelativePath || file.name).replaceAll('\\', '/'),
+    }));
+    const gameFolder = entries.some(({ path }) => GAME_DATA_DIRECTORY.test(path));
+    for (const { file, path } of entries) {
+      const asset = path.split(MODEL_DIRECTORY)[1];
+      if (asset !== undefined) {
+        if (isModelAsset(asset)) {
+          if (modelAssets.has(asset)) throw new Error(`Duplicate uploaded model asset: ${asset}`);
+          modelAssets.set(asset, file);
+        }
+      } else if (
+        DATA_FILE_RE.test(file.name) &&
+        (!gameFolder || !path.includes('/') || GAME_DATA_DIRECTORY.test(path))
+      ) {
+        contents.push({ path, content: await file.text() });
+      }
     }
-    return this.loadContents(contents, label || (contents.length ? guessDirLabel(contents) : ''));
+    const count = await this.loadContents(
+      contents,
+      label || (contents.length ? guessDirLabel(contents) : '')
+    );
+    this.modelAssets = modelAssets;
+    return count;
   }
 
   /** Load bundled or otherwise already-read files without using browser File APIs. */
@@ -69,6 +103,7 @@ export class UploadStorage implements StorageBackend {
       next.set(name, file.content);
     }
     this.files = next;
+    this.modelAssets = new Map();
     this.dirLabel = label || (files.length ? `${files.length} example files` : '');
     return this.files.size;
   }
