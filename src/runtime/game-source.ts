@@ -34,7 +34,7 @@ export const resolveGameSource = (selection: string): GameSource | null => {
         isDirectory(join(root, 'app/assets/stages'))
       ) {
         return {
-          root: realpathSync(root),
+          root: realpathSync.native(root),
           kind: isDirectory(join(root, 'app/src')) ? 'checkout' : 'installation',
         };
       }

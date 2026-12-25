@@ -1,6 +1,6 @@
 // Run chosen modules of the game's source outside its engine.
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, normalize, relative, resolve, sep } from 'node:path';
 import { build } from 'rolldown';
 
 /** Stands in for anything a check does not depend on. */
@@ -24,7 +24,12 @@ export const loadGameModules = async (game, { modules, entry, known }) => {
   const sources = useSource ? authored : resolve(game, 'app/dist/src');
   const file = (name) => resolve(sources, `${name}.${useSource ? 'ts' : 'js'}`);
   const available = modules.filter((name) => existsSync(file(name)));
-  const nameOf = (id, from) => relative(sources, resolve(dirname(from), id)).replace(/\.js$/, '');
+  const availableFiles = new Set(available.map(file));
+  const nameOf = (id, from) =>
+    relative(sources, resolve(dirname(from), id))
+      .split(sep)
+      .join('/')
+      .replace(/\.js$/, '');
   const imported = new Map();
   for (const module of available) {
     const text = readFileSync(file(module), 'utf8');
@@ -64,7 +69,7 @@ export const loadGameModules = async (game, { modules, entry, known }) => {
           if (id.startsWith('node:')) return { id, external: true };
           // Packages come from here: the game's own may not be installed.
           if (!id.startsWith('.')) return { id: import.meta.resolve(id), external: true };
-          if (!available.some((name) => from === file(name))) return null;
+          if (!availableFiles.has(normalize(from))) return null;
           const name = nameOf(id, from);
           return available.includes(name) ? file(name) : `\0stub:${name}`;
         },
