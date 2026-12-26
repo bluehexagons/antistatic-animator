@@ -196,5 +196,10 @@ original controller ID's target or marker count. Older games may omit
 these fields.
 
 Expect `won`, `lost` or `active`. Set `capture` to true for a PNG data URL in
-the report. Use the [game guide](https://github.com/bluehexagons/antistatic/blob/main/docs/engine/challenges.md)
+the report. For a retained run, pass `--out NEW_DIRECTORY` to `play encounter`.
+The new directory keeps the game's native `transcript.ndjson` and engine logs,
+plus `run.json` with the input and outcome even on an assertion mismatch.
+With `capture`, look for `battle.png` and its metadata there instead of inline
+image data. Use a fresh directory each time and keep these files private.
+Use the [game guide](https://github.com/bluehexagons/antistatic/blob/main/docs/engine/challenges.md)
 for encounter rules and rollback invariants.

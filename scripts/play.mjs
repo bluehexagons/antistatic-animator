@@ -25,7 +25,7 @@ try {
       JSON.stringify({
         ok: true,
         commands: [
-          'encounter FILE',
+          'encounter FILE [--out NEW_DIRECTORY]',
           'scenario FILE',
           'assert FILE',
           'capture FILE --out NEW_DIRECTORY',
@@ -41,13 +41,13 @@ try {
       !file ||
       extra ||
       (command === 'compare') !== !!values.against ||
-      (command !== 'compare' && (command === 'capture') !== !!values.out)
+      (!['compare', 'encounter'].includes(command) && (command === 'capture') !== !!values.out)
     )
       throw new Error('Invalid arguments. See play help');
     const scenario = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8'));
     if (command === 'assert' && !Object.keys(scenario.expect ?? {}).length)
       throw new Error('Provide at least one expectation');
-    if (values.out && !scenario.captures?.length)
+    if (command !== 'encounter' && values.out && !scenario.captures?.length)
       scenario.captures = [...new Set([1, Math.ceil(scenario.frames / 2), scenario.frames])];
     vite = await createServer({
       root,
@@ -62,8 +62,13 @@ try {
         resolve(values.game ?? '../antistatic'),
         scenario,
         undefined,
-        !values['no-compile']
+        !values['no-compile'],
+        values.out ? resolve(values.out) : undefined
       );
+      if (values.out) {
+        report.directory = resolve(values.out);
+        writeFileSync(join(report.directory, 'run.json'), JSON.stringify({ ...report, scenario }));
+      }
       console.log(JSON.stringify(report));
       if (!report.ok) process.exitCode = 1;
     } else {

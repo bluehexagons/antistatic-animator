@@ -100,12 +100,19 @@ const resolveGameLaunch = (rootDir: string): GameLaunchSpec => {
 export const buildAgentPlayArgs = (
   options: Pick<
     AgentPlayOptions,
-    'startMode' | 'compile' | 'render' | 'softwareGl' | 'resolution' | 'scenarioDirectory'
+    | 'startMode'
+    | 'compile'
+    | 'render'
+    | 'softwareGl'
+    | 'resolution'
+    | 'scenarioDirectory'
+    | 'transcript'
   >
 ): string[] => {
   const args = ['scripts/agent-play.mjs'];
   if (options.scenarioDirectory)
     args.push('--seed', '123,456,789,101', '--screenshot-dir', options.scenarioDirectory);
+  if (options.transcript) args.push('--transcript', options.transcript);
   if (!options.compile) args.push('--no-compile');
   args.push('--start', options.startMode, '--timeout-ms', String(DEFAULT_TIMEOUT_MS));
   if (options.render || options.softwareGl)

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { AntistaticProcessManager } from '../runtime/antistatic';
@@ -34,7 +34,8 @@ export async function rehearse(
   rootDir: string,
   run: Rehearsal,
   game = new AntistaticProcessManager(),
-  compile = true
+  compile = true,
+  output?: string
 ): Promise<Outcome> {
   const { encounter, players, difficulty = 'normal', steps = [], capture, expect } = run;
   if (
@@ -56,7 +57,8 @@ export async function rehearse(
     steps.reduce((n, s) => n + s.frames, 0) > 216000
   )
     throw Error('Invalid rehearsal steps');
-  const directory = mkdtempSync(join(tmpdir(), 'animator-challenge-'));
+  if (output) mkdirSync(output, { mode: 0o700 });
+  const directory = output || mkdtempSync(join(tmpdir(), 'animator-challenge-'));
   const request = async (command: string, fields: Record<string, unknown> = {}) => {
     const response = await game.requestAgentPlay({ command, ...fields });
     if (!response.ok) throw Error(response.error?.message ?? command + ' failed');
@@ -71,6 +73,7 @@ export async function rehearse(
       softwareGl: false,
       resolution: '960x540',
       scenarioDirectory: directory,
+      transcript: output ? join(output, 'transcript.ndjson') : undefined,
     });
     for (const [port, character] of players.entries())
       await request('add-controller', { port, character, kind: 'standard' });
@@ -108,15 +111,16 @@ export async function rehearse(
     };
     if (capture) {
       await request('screenshot', { name: 'battle.png' });
-      result.image =
-        'data:image/png;base64,' + readFileSync(join(directory, 'battle.png')).toString('base64');
+      if (!output)
+        result.image =
+          'data:image/png;base64,' + readFileSync(join(directory, 'battle.png')).toString('base64');
     }
     return result;
   } finally {
     try {
       await game.stopAgentPlay();
     } finally {
-      rmSync(directory, { recursive: true, force: true });
+      if (!output) rmSync(directory, { recursive: true, force: true });
     }
   }
 }

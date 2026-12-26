@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { reachable, scaled, type Adventure, type ChapterNode } from '../adventure/data';
 import { checkLinks } from '../adventure/files';
@@ -104,9 +107,26 @@ it('stops scripted gameplay on completion and shuts down on failure', async () =
     outcome: 'won',
   });
   expect(requestAgentPlay.mock.calls.filter(([r]) => r.command === 'act')).toHaveLength(1);
+  const root = mkdtempSync(join(tmpdir(), 'encounter-'));
+  const out = join(root, 'new evidence');
+  try {
+    const mismatch = await rehearse('path', { ...plan, expect: 'lost' }, game, false, out);
+    expect(mismatch.ok).toBe(false);
+    expect(game.startAgentPlay).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        transcript: join(out, 'transcript.ndjson'),
+        scenarioDirectory: out,
+      })
+    );
+    await expect(rehearse('path', plan, game, false, out)).rejects.toMatchObject({
+      code: 'EEXIST',
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
   requestAgentPlay.mockRejectedValueOnce(Error('unavailable'));
   await expect(rehearse('path', plan, game)).rejects.toThrow(/unavailable/);
-  expect(stopAgentPlay).toHaveBeenCalledTimes(2);
+  expect(stopAgentPlay).toHaveBeenCalledTimes(3);
 });
 
 it('checks repair supplies, mirror powers and repeat waves across all difficulty cells', () => {

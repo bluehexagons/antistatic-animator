@@ -53,6 +53,7 @@ export interface AgentPlayResponse {
 export interface AgentPlayOptions {
   /** Main process only, generated for one isolated scenario. */
   scenarioDirectory?: string;
+  transcript?: string;
   rootDir: string;
   startMode: AntistaticStartMode;
   compile: boolean;
