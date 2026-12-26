@@ -14,6 +14,7 @@
 
 import * as JSONC from 'jsonc-parser';
 import { library } from '../../storage/library';
+import { patchJson } from '../../patch-json';
 import { parseAnimationDocument } from '../parsing';
 import type { AnimationMap } from '../types';
 
@@ -71,14 +72,22 @@ const patchAnimations = (text: string, original: AnimationMap, current: Animatio
   };
   const removed = new Set(Object.keys(original).filter((name) => !Object.hasOwn(current, name)));
   const renamed = new Set<string>();
-  for (const name of Object.keys(current)) {
+  const keys = Object.keys(current);
+  const previous = Object.keys(original);
+  for (const [index, name] of keys.entries()) {
     if (Object.hasOwn(original, name)) continue;
     const content = canonicalize(current[name]);
-    const old = [...removed].find((key) => canonicalize(original[key]) === content);
+    // A self-reference also changes when its move is renamed.
+    const old =
+      [...removed].find((key) => canonicalize(original[key]) === content) ??
+      (removed.size === 1 && previous.length === keys.length && removed.has(previous[index])
+        ? previous[index]
+        : undefined);
     const node = old === undefined ? undefined : keyNode(text, old);
     if (old === undefined || !node) continue;
     text =
       text.slice(0, node.offset) + JSON.stringify(name) + text.slice(node.offset + node.length);
+    text = patchJson(text, original[old], current[name], [name]);
     removed.delete(old);
     renamed.add(name);
   }
@@ -87,7 +96,7 @@ const patchAnimations = (text: string, original: AnimationMap, current: Animatio
   Object.keys(current).forEach((name, index) => {
     if (renamed.has(name)) return;
     if (!Object.hasOwn(original, name)) set(name, current[name], index);
-    else if (canonicalize(original[name]) !== canonicalize(current[name])) set(name, current[name]);
+    else text = patchJson(text, original[name], current[name], [name]);
   });
   return text;
 };
@@ -106,7 +115,8 @@ export const renderAnimationFile = (
       return renderCleanAnimationFile(parsed);
     }
     const patched = patchAnimations(originalText, original, parsed);
-    const text = patched === originalText ? originalText : reformatHurtbubbleArrays(patched);
+    if (patched === originalText) return originalText;
+    const text = reformatHurtbubbleArrays(patched);
     return text.endsWith('\n') ? text : `${text}\n`;
   }
   // No original text — fall back to a clean stringify.

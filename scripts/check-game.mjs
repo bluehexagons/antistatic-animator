@@ -200,6 +200,18 @@ const none = (problems) =>
     `${problems.length} found\n  ${problems.slice(0, 20).join('\n  ')}`
   );
 
+const { author } = await vite.ssrLoadModule('/src/author.ts');
+const report = await author(['check', '--strict', '--game', game], root);
+check('authoring project', () => {
+  none(
+    report.problems
+      .filter((issue) => issue.severity !== 'info')
+      .map((issue) => [issue.file, issue.move, issue.path, issue.message].filter(Boolean).join(' '))
+  );
+  assert.equal(report.entities, characters.length);
+  return ' (' + report.entities + ' entities, ' + report.stages + ' stages)';
+});
+
 check('character files', () => {
   none(
     characters.flatMap(({ file, text, animations, character }) => [

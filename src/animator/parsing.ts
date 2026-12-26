@@ -73,6 +73,15 @@ export const parseAnimationDocument = (source: string): AnimationMap => {
       ) {
         throw new Error(`Animation "${name}" keyframe ${index} must have a numeric duration`);
       }
+      for (const field of ['hitbubbles', 'hurtbubbles']) {
+        const list = keyframe[field];
+        if (list === undefined || list === true) continue;
+        if (
+          !Array.isArray(list) ||
+          !list.every(field === 'hitbubbles' ? isRecord : Number.isFinite)
+        )
+          throw new Error('Animation "' + name + '" keyframe ' + index + ' has invalid ' + field);
+      }
     }
   }
   return value as AnimationMap;

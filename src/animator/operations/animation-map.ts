@@ -1,5 +1,6 @@
 /** Adding, renaming and removing whole animations. Each returns a new map in file order. */
 
+import { AnimationGroups, AnimationLists, AnimationReferences } from '../schema';
 import type { Animation, AnimationMap, EntityData } from '../types';
 
 /** `base`, or `base-2` and so on when an animation already has that name. */
@@ -27,32 +28,99 @@ export const addAnimation = (
   return Object.fromEntries(entries);
 };
 
-export const renameAnimation = (parsed: AnimationMap, from: string, to: string): AnimationMap =>
-  Object.fromEntries(
-    Object.entries(parsed).map(([key, value]) => [key === from ? to : key, value])
-  );
-
 export const removeAnimation = (parsed: AnimationMap, name: string): AnimationMap =>
   Object.fromEntries(Object.entries(parsed).filter(([key]) => key !== name));
 
-/** Fields whose text never names an animation, even when it matches one. */
-const OTHER_NAMES = new Set([
-  'audio',
-  'effect',
-  'effectPhase',
-  'flags',
-  'follow',
-  'handler',
-  'tween',
-  'type',
-]);
+export interface MoveLink {
+  target: string;
+  field: string;
+  keyframe: number;
+}
 
-const mentions = (value: unknown, name: string): boolean => {
-  if (typeof value === 'string') return value === name;
-  if (typeof value !== 'object' || value === null) return false;
-  return Object.entries(value).some(([key, item]) => !OTHER_NAMES.has(key) && mentions(item, name));
+/** Only local targets. Redirect keys are controller requests and heldAnimation runs on the opponent. */
+const visitTargets = (animation: Animation, visit: (link: MoveLink) => string) => {
+  const scan = (fields: Record<string, unknown>, keyframe: number) => {
+    for (const [field, reserved] of Object.entries(AnimationReferences)) {
+      const target = fields[field];
+      if (
+        field === 'heldAnimation' ||
+        typeof target !== 'string' ||
+        !target ||
+        reserved.includes(target)
+      )
+        continue;
+      const next = visit({ target, field, keyframe });
+      if (next !== target) fields[field] = next;
+    }
+    for (const field of [...AnimationLists, 'cancelAs']) {
+      const list = fields[field];
+      if (!Array.isArray(list)) continue;
+      list.forEach((target, i) => {
+        if (typeof target !== 'string' || AnimationGroups.some((group) => group === target)) return;
+        const next = visit({ target, field: field + '[' + i + ']', keyframe });
+        if (next !== target) list[i] = next;
+      });
+    }
+    const redirect = fields.redirect;
+    if (redirect && typeof redirect === 'object') {
+      for (const [key, target] of Object.entries(redirect)) {
+        if (typeof target !== 'string' || !target) continue;
+        const next = visit({ target, field: 'redirect.' + key, keyframe });
+        if (next !== target) (redirect as Record<string, unknown>)[key] = next;
+      }
+    }
+  };
+  scan(animation, -1);
+  animation.keyframes.forEach(scan);
 };
 
-/** Other animations that name this one, for example as a transition or cancel. */
+export const moveLinks = (animation: Animation): MoveLink[] => {
+  const links: MoveLink[] = [];
+  visitTargets(animation, (link) => {
+    links.push(link);
+    return link.target;
+  });
+  return links;
+};
+
 export const animationsMentioning = (parsed: AnimationMap, name: string): string[] =>
-  Object.keys(parsed).filter((key) => key !== name && mentions(parsed[key], name));
+  Object.keys(parsed).filter(
+    (key) => key !== name && moveLinks(parsed[key]).some((link) => link.target === name)
+  );
+
+export const renameAnimation = (parsed: AnimationMap, from: string, to: string): AnimationMap => {
+  if (!Object.hasOwn(parsed, from) || !to.trim() || Object.hasOwn(parsed, to) || to === '__proto__')
+    throw new Error('Choose an unused animation name');
+  return Object.fromEntries(
+    Object.entries(parsed).map(([key, value]) => {
+      let updated = value;
+      if (moveLinks(value).some((link) => link.target === from)) {
+        updated = structuredClone(value);
+        visitTargets(updated, (link) => (link.target === from ? to : link.target));
+      }
+      return [key === from ? to : key, updated];
+    })
+  );
+};
+
+export const bodyLinks = (body: EntityData): { field: string; target: string }[] => {
+  const grip = body.itemGrip as Record<string, unknown> | undefined;
+  return Object.entries({
+    defaultAnimation: body.defaultAnimation,
+    'itemGrip.forward': grip?.forward,
+    'itemGrip.up': grip?.up,
+  }).flatMap(([field, target]) =>
+    typeof target === 'string' && target ? [{ field, target }] : []
+  );
+};
+
+export const renameBodyLinks = (body: EntityData, from: string, to: string): EntityData => {
+  const links = bodyLinks(body).filter((link) => link.target === from);
+  if (!links.length) return body;
+  const next = structuredClone(body);
+  for (const { field } of links) {
+    if (field === 'defaultAnimation') next.defaultAnimation = to;
+    else (next.itemGrip as Record<string, unknown>)[field.split('.')[1]] = to;
+  }
+  return next;
+};

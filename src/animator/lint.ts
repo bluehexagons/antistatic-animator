@@ -71,7 +71,9 @@ const lintReferences = (
         ];
   return [
     ...Object.entries(AnimationReferences).flatMap(([field, words]) =>
-      words.includes(String(fields[field])) ? [] : missing(field, fields[field])
+      field === 'heldAnimation' || words.includes(String(fields[field]))
+        ? []
+        : missing(field, fields[field])
     ),
     ...AnimationLists.flatMap((field) =>
       Array.isArray(fields[field])
@@ -193,6 +195,24 @@ export function lintAnimation(
     } else if (Array.isArray(kf.hitbubbles)) {
       for (let h = 0; h < kf.hitbubbles.length; h++) {
         const hb: Hitbubble = kf.hitbubbles[h];
+        for (const key of [
+          'radius',
+          'damage',
+          'start',
+          'end',
+          'x',
+          'y',
+          'knockback',
+          'growth',
+          'angle',
+        ]) {
+          if (hb[key] !== undefined && !Number.isFinite(hb[key]))
+            issues.push({
+              severity: 'error',
+              keyframe: i,
+              message: 'Hitbox #' + h + ' needs a finite number for ' + key + '.',
+            });
+        }
         if (hb.next) {
           if (i === animation.keyframes.length - 1) {
             issues.push({
@@ -318,14 +338,23 @@ export function lintAnimation(
       }
     }
 
+    if (kf.start === 'fireShot') {
+      const shot = kf.shot as Record<string, unknown> | undefined;
+      if (!Number.isFinite(shot?.speed) || !Number.isFinite(shot?.muzzle))
+        issues.push({
+          severity: 'error',
+          keyframe: i,
+          message: 'fireShot needs a numeric shot speed and muzzle offset.',
+        });
+    }
     // duration sanity
     // The last keyframe is only a destination, so it may take no time.
     const last = i > 0 && i === animation.keyframes.length - 1;
-    if (typeof kf.duration !== 'number' || kf.duration < 0 || (kf.duration === 0 && !last)) {
+    if (!Number.isSafeInteger(kf.duration) || kf.duration < 0 || (kf.duration === 0 && !last)) {
       issues.push({
-        severity: 'warn',
+        severity: 'error',
         keyframe: i,
-        message: `Keyframe duration ${JSON.stringify(kf.duration)} is non-positive or missing.`,
+        message: `Keyframe duration ${JSON.stringify(kf.duration)} must be a positive integer (zero is allowed for the destination).`,
       });
     }
   }
