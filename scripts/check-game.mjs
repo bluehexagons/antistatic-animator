@@ -7,6 +7,7 @@ import * as JSONC from 'jsonc-parser';
 import { transformSync } from 'rolldown/utils';
 import { createServer } from 'vite';
 import { comparePreview } from './game-preview.mjs';
+import { previewCatalog, withPreviewGame } from './preview-data.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const game = resolve(process.argv[2] ?? resolve(root, '../antistatic'));
@@ -92,8 +93,21 @@ const characters = readdirSync(resolve(game, 'app/characters/data'))
     const character = source(`app/characters/data/${file.replace('_anim', '')}`);
     return { file, text, animations: JSONC.parse(text), character: JSONC.parse(character) };
   });
-/** Handlers the game's code registers for a fighter. */
+/** Item, projectile and NPC handlers are registered in groups, outside the fighter scripts. */
+const { parsePreviewCatalog } = await vite.ssrLoadModule('/src/models/entities.ts');
+const { entityHandlers, catalog } = await withPreviewGame(game, (engine, files) => ({
+  entityHandlers: new Map(
+    [...engine.registered].map(([name, { handlers }]) => [
+      name,
+      new Set(Object.keys(handlers ?? {})),
+    ])
+  ),
+  catalog: parsePreviewCatalog(
+    JSON.stringify(previewCatalog(engine, files, interpolate.interpolatedPose))
+  ),
+}));
 const registered = (character) =>
+  entityHandlers.get(character.name) ??
   new Set(
     members(
       block(
@@ -174,7 +188,7 @@ const none = (problems) =>
     `${problems.length} found\n  ${problems.slice(0, 20).join('\n  ')}`
   );
 
-check('fighter files', () => {
+check('character files', () => {
   none(
     characters.flatMap(({ file, text, animations, character }) => [
       ...(files.renderAnimationFile(text, animations) === text ? [] : [`${file} changes on save`]),
@@ -192,7 +206,24 @@ check('fighter files', () => {
   );
 });
 
-check('fighter handler references', () => {
+check('item and NPC imports', () => {
+  const assets = characters.filter(({ character }) => character.npc || character.category);
+  assert.equal(catalog.entities.length, assets.length);
+  for (const { character, animations } of assets) {
+    const entity = catalog.entities.find((entry) => entry.character.name === character.name);
+    assert.equal(entity?.kind, character.npc ? 'npc' : 'item', character.name);
+    assert.deepEqual(entity.animations, animations, character.name);
+    if (entity.kind === 'npc') {
+      for (const [name, { keyframes }] of Object.entries(animations)) {
+        const duration = keyframes.slice(0, -1).reduce((sum, frame) => sum + frame.duration, 0);
+        assert.equal(entity.frames[name].length, duration, character.name + ' ' + name);
+      }
+    }
+  }
+  return ` (${assets.length} entities)`;
+});
+
+check('character handler references', () => {
   none(
     characters.flatMap(({ file, animations, character }) => {
       const custom = registered(character);
@@ -233,7 +264,7 @@ const warn = console.warn;
 console.warn = () => {};
 const preview = await comparePreview(game, { interpolate, characterInfo, stageUtils }, registered);
 console.warn = warn;
-check('fighter preview', () => {
+check('character preview', () => {
   none(preview.differences);
   return ` (${preview.frames} frames, ${preview.hits} hitbubbles)`;
 });

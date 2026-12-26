@@ -36,6 +36,7 @@ describe('Constants', () => {
       const handlers = handlerSuggestions({
         jab: {
           start: 'spinUp',
+          stageTouch: 'bounce',
           keyframes: [
             { duration: 1, hitbubbles: [{ if: '!charged', onHit: 'spark' }] },
             { duration: 1, hitbubbles: true, end: 'dash' },
@@ -44,6 +45,7 @@ describe('Constants', () => {
       });
       expect(handlers).toEqual({
         start: ['spinUp'],
+        stageTouch: ['bounce'],
         end: ['dash'],
         if: ['!charged'],
         onHit: ['spark'],

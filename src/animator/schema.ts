@@ -109,6 +109,7 @@ export const HandlerEvents = [
   'clashed',
   'interrupted',
   'blocked',
+  'stageTouch',
   'effect',
   'canceled',
   'spawn',

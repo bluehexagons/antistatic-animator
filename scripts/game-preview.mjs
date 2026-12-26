@@ -1,4 +1,4 @@
-// Step the game's own animation code through every fighter's animations and
+// Step the game's own animation code through every character's animations and
 // compare each frame with what the animator draws.
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
@@ -99,6 +99,7 @@ const createFighter = (character) => {
     dx: 0,
     dy: 0,
     face: 1,
+    posedFace: 1,
     lag: 0,
     slide: 0,
     height: 10,
@@ -142,13 +143,14 @@ const createFighter = (character) => {
   };
   // A pivot can turn the fighter after its pose is set, so note which way that pose faced.
   let radius = 0;
-  Object.defineProperty(fighter.hurtbubbles[0], 'radius', {
-    get: () => radius,
-    set(value) {
-      radius = value;
-      fighter.posedFace = fighter.face;
-    },
-  });
+  if (fighter.hurtbubbles.length)
+    Object.defineProperty(fighter.hurtbubbles[0], 'radius', {
+      get: () => radius,
+      set(value) {
+        radius = value;
+        fighter.posedFace = fighter.face;
+      },
+    });
   return fighter;
 };
 

@@ -41,9 +41,12 @@ under the editing overlay. Stages also offer perspective and stage lighting
 controls. The SVG editor remains available for standalone animation or stage
 files and on devices without WebGL.
 
-Fighter and stage previews work directly with the files in the game. In
-Electron, select **Load items & NPCs** and confirm to also load items, NPCs, and
-game-generated fighter moves. The import runs selected modules from the game
+Open an item, NPC, or projectile from the same list as fighters when the game
+provides its body and animation JSON files. Edit and save poses and hitbubbles
+there. The body file keeps the model, physics, and behavior settings.
+
+For a separate 3D preview in Electron, select **Load items & NPCs** and
+confirm to load item and NPC models and game-generated fighter moves. The import runs selected modules from the game
 folder you opened. Confirm for game copies you trust. The result is held in the
 open editor session. **Refresh previews** reads the current files again.
 

@@ -25,6 +25,7 @@ const gameModules = (game) =>
       'game/ground-support',
       'game/item-definitions',
       'game/item-entities',
+      'game/item-rules',
       'game/item-animations',
       'game/npc-definitions',
       'game/npc-entities',
@@ -36,6 +37,8 @@ const gameModules = (game) =>
       'gfx/npc-rendering',
       'gfx/printer-rendering',
       'math/math',
+      'utils/character-files',
+      'utils/character-json',
     ],
     entry: `
       import 'game/item-entities';
@@ -48,7 +51,9 @@ const gameModules = (game) =>
       export const registered = globalThis.previewEntityBuilders;
       export const drawn = globalThis.previewDrawnParts ??= [];`,
     known: `{
-      registerEntity: (name, build) => (globalThis.previewEntityBuilders ??= new Map()).set(name, build),
+      getCharacterFiles: (_name, ...files) => files.map(file => globalThis.previewCharacterFiles.get(file)),
+      registerEntity: (name, build, handlers) =>
+        (globalThis.previewEntityBuilders ??= new Map()).set(name, { build, handlers }),
       Prefab: {
         build: ({ models }) => ({
           models: models.map(({ name }) => ({
@@ -79,7 +84,7 @@ const gameModules = (game) =>
         screenShakeIntensity: 0,
       }),
       ...Object.fromEntries(
-        ['callHelper', 'fireShot', 'lungeDust', 'slamFloor', 'warnFloor'].map((name) => [name, () => () => {}])
+        ['callHelper', 'fireShot', 'lungeDust', 'slamFloor', 'warnFloor'].map((name) => [name, () => {}])
       ),
     }`,
   });
@@ -93,27 +98,45 @@ const dataOnly = (value) =>
 const capturedMatrix = (model) =>
   model ? Array.from(model.transform, (value) => Number(value.toFixed(5))) : null;
 
-const fighterItemMoves = async (game, engine) => {
+/** Supply the selected game's files to its character loader without starting its watchers. */
+export const withPreviewGame = async (game, visit) => {
   const directory = resolve(game, 'app/characters/data');
-  const animationFiles = (await readdir(directory)).filter((name) => /_anim\.jsonc?$/.test(name));
-  return Object.fromEntries(
+  const names = (await readdir(directory)).filter((name) => /\.jsonc?$/.test(name));
+  const files = new Map(
     await Promise.all(
-      animationFiles.map(async (file) => {
-        const [body, authored] = await Promise.all([
-          readFile(resolve(directory, file.replace(/_anim(?=\.jsonc?$)/, '')), 'utf8'),
-          readFile(resolve(directory, file), 'utf8'),
-        ]);
-        const character = parse(body);
-        const animations = { ...parse(authored) };
-        const original = new Map(Object.entries(animations));
-        engine.addFighterItemAnimations({ ...character, animations });
-        const additions = Object.fromEntries(
-          Object.entries(animations).filter(([name, value]) => value !== original.get(name))
-        );
-        return [character.name, dataOnly(additions)];
+      names.map(async (name) => {
+        const filename = resolve(directory, name);
+        return [name, { filename, content: await readFile(filename, 'utf8') }];
       })
     )
   );
+  globalThis.previewCharacterFiles = files;
+  try {
+    return await visit(await gameModules(game), files);
+  } finally {
+    delete globalThis.previewCharacterFiles;
+    delete globalThis.previewEntityBuilders;
+    delete globalThis.previewDrawnParts;
+    delete globalThis.previewFrame;
+  }
+};
+
+const fighterItemMoves = (files, engine) => {
+  const moves = Object.create(null);
+  for (const [file, { content }] of files) {
+    if (!/_anim\.jsonc?$/.test(file)) continue;
+    const body = files.get(file.replace(/_anim(?=\.jsonc?$)/, ''));
+    const character = parse(body.content);
+    if (!character.itemGrip) continue;
+    const animations = parse(content);
+    const original = new Map(Object.entries(animations));
+    engine.addFighterItemAnimations({ ...character, animations });
+    const additions = Object.fromEntries(
+      Object.entries(animations).filter(([name, value]) => value !== original.get(name))
+    );
+    moves[character.name] = dataOnly(additions);
+  }
+  return moves;
 };
 
 const npcFrames = (engine, character, animations, interpolate) => {
@@ -124,6 +147,7 @@ const npcFrames = (engine, character, animations, interpolate) => {
       const samples = [];
       let frame = 0;
       const playable = animation.keyframes.slice(0, -1);
+      const length = playable.reduce((sum, part) => sum + part.duration, 0);
       for (const [keyframe, { duration }] of playable.entries()) {
         for (let tick = 0; tick < duration; tick++, frame++) {
           const pose = interpolate(animation, keyframe, tick);
@@ -144,7 +168,13 @@ const npcFrames = (engine, character, animations, interpolate) => {
             skeletonScale: character.skeletonScale ?? 1,
             bubbleScale: character.bubbleScale ?? 1,
             animation: name,
-            activeAnimation: { keyframe, frame, midframe: tick },
+            activeAnimation: {
+              keyframe,
+              frame,
+              midframe: tick,
+              keyframes: animation.keyframes,
+              duration: length,
+            },
             controller: { hright: 1, vright: 0 },
             data: new Map(),
             lastInjury: {},
@@ -173,45 +203,39 @@ const npcFrames = (engine, character, animations, interpolate) => {
   return { parts, frames };
 };
 
-export const makePreviewData = async (game, interpolate) => {
-  const engine = await gameModules(game);
-  try {
-    const entities = [];
-    for (const [name, build] of engine.registered) {
-      const item = engine.itemDefinitions[name];
-      const npc = engine.npcDefinitions[name];
-      if (!item && !npc) continue;
-      const body = build(true);
-      const character = dataOnly(
-        Object.fromEntries(bodyFields.map((field) => [field, body[field]]))
-      );
-      const animations = dataOnly(body.animations);
-      if (item) {
-        engine.drawn.length = 0;
-        globalThis.previewFrame = 0;
-        engine.renderItem({
-          name,
-          x: 0,
-          y: 0,
-          face: 1,
-          lag: 0,
-          animation: 'idle',
-          data: new Map(),
-        });
-        const rest = engine.drawn.map(capturedMatrix);
-        entities.push({ kind: 'item', character, animations, model: item.model, rest });
-      } else
-        entities.push({
-          kind: 'npc',
-          character,
-          animations,
-          ...npcFrames(engine, character, animations, interpolate),
-        });
-    }
-    return { version: 1, entities, fighterMoves: await fighterItemMoves(game, engine) };
-  } finally {
-    delete globalThis.previewEntityBuilders;
-    delete globalThis.previewDrawnParts;
-    delete globalThis.previewFrame;
+export const previewCatalog = (engine, files, interpolate) => {
+  const entities = [];
+  for (const [name, { build }] of engine.registered) {
+    const item = engine.itemDefinitions[name];
+    const npc = engine.npcDefinitions[name];
+    if (!item && !npc) continue;
+    const body = build(true);
+    const character = dataOnly(Object.fromEntries(bodyFields.map((field) => [field, body[field]])));
+    const animations = dataOnly(body.animations);
+    if (item) {
+      engine.drawn.length = 0;
+      globalThis.previewFrame = 0;
+      engine.renderItem({
+        name,
+        x: 0,
+        y: 0,
+        face: 1,
+        lag: 0,
+        animation: 'idle',
+        data: new Map(),
+      });
+      const rest = engine.drawn.map(capturedMatrix);
+      entities.push({ kind: 'item', character, animations, model: item.model, rest });
+    } else
+      entities.push({
+        kind: 'npc',
+        character,
+        animations,
+        ...npcFrames(engine, character, animations, interpolate),
+      });
   }
+  return { version: 1, entities, fighterMoves: fighterItemMoves(files, engine) };
 };
+
+export const makePreviewData = (game, interpolate) =>
+  withPreviewGame(game, (engine, files) => previewCatalog(engine, files, interpolate));

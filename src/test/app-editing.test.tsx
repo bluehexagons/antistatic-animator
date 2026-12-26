@@ -140,6 +140,41 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+it.each([
+  { file: 'prop', body: { type: 2, category: 'throwable' }, move: { stageTouch: 'bounce' } },
+  {
+    file: 'visitor',
+    body: { type: 0, npc: true, brain: { kind: 'still' } },
+    move: { slamReach: 4 },
+  },
+  { file: 'spark', body: { type: 1 }, move: { end: 'expire' } },
+])('opens, edits and saves a $file through the character list', async ({ file, body, move }) => {
+  const source = JSON.stringify({ ...body, name: file, hurtbubbles: [rig.hurtbubbles[0]] });
+  const actions = {
+    airborne: {
+      type: 'movement',
+      ...move,
+      keyframes: [
+        { duration: 3, hurtbubbles: [0, 4, 4, 1], start: 'launch' },
+        { duration: 1, hurtbubbles: [0, 4, 4, 1] },
+      ],
+    },
+  };
+  project.files[file + '.json'] = source;
+  project.files[file + '_anim.json'] = JSON.stringify(actions);
+  await act(async () => {
+    await library.refresh();
+  });
+  await click(file);
+  await click('airborne');
+  await selectBody();
+  await press('ArrowRight');
+  await click('Save *');
+  actions.airborne.keyframes[0].hurtbubbles[0] = 1;
+  expect(JSON.parse(project.files[file + '_anim.json'])).toEqual(actions);
+  expect(project.files[file + '.json']).toBe(source);
+});
+
 describe('undo in the editor', () => {
   it('undoes the first edit after opening an animation', async () => {
     await click('jab');
