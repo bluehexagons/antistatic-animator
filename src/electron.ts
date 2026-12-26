@@ -288,7 +288,7 @@ ipcMain.handle('resolve-game-source', (event, directory: unknown) => {
   return resolveGameSource(requireString(directory, 'directory'));
 });
 
-ipcMain.handle('import-game-preview', async (event, rootDir: unknown) => {
+ipcMain.handle('import-game-preview', async (event, rootDir: unknown, ground?: unknown) => {
   const root = selectedRoot(event, rootDir);
   const sender = event.sender.id;
   if (previewImports.has(sender)) throw new Error('A preview import is already in progress');
@@ -298,7 +298,7 @@ ipcMain.handle('import-game-preview', async (event, rootDir: unknown) => {
       BrowserWindow.fromWebContents(event.sender)!,
       {
         type: 'question',
-        title: 'Load item and NPC previews',
+        title: ground ? 'Solve grounded poses' : 'Load item and NPC previews',
         message: 'Run the local game code to load preview data?',
         detail: `Only continue if you trust this copy of Antistatic.\n\n${root}`,
         buttons: ['Cancel', 'Load previews'],
@@ -308,7 +308,7 @@ ipcMain.handle('import-game-preview', async (event, rootDir: unknown) => {
     );
     if (choice !== 1) return null;
     selectedRoot(event, root);
-    return await importPreview(path.join(import.meta.dirname, 'preview-worker.js'), root);
+    return await importPreview(path.join(import.meta.dirname, 'preview-worker.js'), root, ground);
   } finally {
     previewImports.delete(sender);
   }

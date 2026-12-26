@@ -17,6 +17,10 @@ declare global {
     electronAPI: {
       listGameSources: () => Promise<GameSource[]>;
       resolveGameSource: (directory: string) => Promise<GameSource | null>;
+      solveGround: (
+        root: string,
+        ground: import('../runtime/ground').GroundRequest
+      ) => Promise<string | null>;
       importGamePreview: (root: string) => Promise<string | null>;
       showOpenDialog: (
         config: Electron.OpenDialogOptions

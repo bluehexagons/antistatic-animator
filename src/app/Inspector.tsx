@@ -10,6 +10,7 @@ import { PropertiesEditor, type Obj } from './PropertiesEditor';
 import { BubbleEditor } from './BubbleEditor';
 import { HitbubbleEditor } from './HitbubbleEditor';
 import { ModelTransformEditor } from './ModelTransformEditor';
+import { MoveStudy } from './MoveStudy';
 import { frameData } from '../animator/operations/frame-data';
 import { moveLinks } from '../animator/operations/animation-map';
 import { lintAnimation } from '../animator/lint';
@@ -18,6 +19,8 @@ import { PresenceFlags } from '../animator/schema';
 import { objHas } from '../utils';
 
 export interface InspectorProps {
+  links?: React.ReactNode;
+  ground?: React.ReactNode;
   character: EntityData;
   animation: Animation;
   animationName: string;
@@ -82,6 +85,8 @@ const Stat: React.FC<{ label: string; value: React.ReactNode }> = ({ label, valu
 );
 
 export const Inspector: React.FC<InspectorProps> = ({
+  links,
+  ground,
   character,
   animation,
   animationName,
@@ -224,6 +229,19 @@ export const Inspector: React.FC<InspectorProps> = ({
           onChange={onAnimationChange}
         />
       </Section>
+      <Section title="Move analysis" defaultOpen={false}>
+        <MoveStudy key={animationName} jump={onJump} />
+      </Section>
+      {links && (
+        <Section title="Linked entities" defaultOpen={false}>
+          {links}
+        </Section>
+      )}
+      {ground && (
+        <Section title="Ground preview" defaultOpen={false}>
+          {ground}
+        </Section>
+      )}
       <Section title="Frame data" count={stats.duration + 'f'}>
         {stats.duration > 0 && stats.windows.length > 0 && (
           <div className="activeRange" aria-hidden="true">

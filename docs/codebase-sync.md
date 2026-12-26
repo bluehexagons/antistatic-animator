@@ -2,9 +2,9 @@
 
 ## Current baseline
 
-Checked 2026-12-25 against:
+Checked 2026-12-26 against:
 
-- Antistatic repository: `268f45ea0` (`main`, package `0.11.0`)
+- Antistatic repository: `07c45d8ce` (`main`, package `0.11.0`)
 - Easing dependency: `v0.6.0` (the immutable version used by both packages)
 - Reference paths: `../antistatic/app/src/game/animation.ts`,
   `../antistatic/app/src/game/bubbles.ts`, `../antistatic/app/src/game/stage.ts`,
@@ -20,6 +20,8 @@ The Animator maintains Antistatic's schema-v2 stage authoring contract.
 - **Fighter previews.** It steps the game's own animation code through every
   animation of every fighter, facing right in the air. Bones, radii, hitbubble
   counts, positions and trails must match the animator's on every frame.
+  Ground previews also run against the game on flat support and a sloped
+  edge with reversed facing.
 - **Game files.** Every fighter and stage passes the animator's checks, and saving
   it unchanged gives the same bytes.
 
@@ -106,8 +108,8 @@ The viewport can move the local offset of static models with known bounds.
 - Runtime handler functions are evaluated by the game. The editor suggests the
   names already used in each handler field of the open animation file and
   accepts new names as text.
-- Inverse kinematics is not previewed. On the ground, the game moves the feet to
-  meet the floor, and the body and hitbubbles attached to them follow.
+- Ground preview isolates one move on a fixed support. Playtest runs the game
+  with actual stage geometry, movement, grabs and callbacks.
 - Live stage previews update visuals only. Collision, hazards and wind need a
   game restart; see [live updates](live-updates.md).
 - Stage `autoplay`, `randomStart`, and some runtime lighting/material transforms

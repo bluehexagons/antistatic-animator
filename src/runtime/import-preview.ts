@@ -1,12 +1,13 @@
 import { fork } from 'node:child_process';
 
-export function importPreview(worker: string, root: string): Promise<string> {
+export function importPreview(worker: string, root: string, ground?: unknown): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = fork(worker, [root], {
+    const child = fork(worker, ground ? [root, 'ground'] : [root], {
       execArgv: [],
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: undefined },
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     });
+    if (ground) child.send(ground);
     const deadline = setTimeout(() => {
       child.kill();
       reject(new Error('Preview import timed out'));

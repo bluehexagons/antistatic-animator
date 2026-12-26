@@ -6,13 +6,16 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { Links } from './MoveStudy';
+import { GroundPreview, type Overlay } from './GroundPreview';
 import { Playtest } from './Playtest';
 import { frameData } from '../animator/operations/frame-data';
 import { ProjectSearch } from './ProjectSearch';
 import { BodyInspector } from './BodyInspector';
-import { clonePair } from '../animator/operations/clone-pair';
+import { clonePair, templateMoves } from '../animator/operations/clone-pair';
 import { savePair, InvalidEdit } from '../animator/operations/save-pair';
 import {
+  pairProblems,
   bodyProblems,
   dependencyProblems,
   requiredMoves,
@@ -188,6 +191,12 @@ const Shell: React.FC = () => {
 
   const gameAvailable = detectCapabilities().hasElectron;
   const gameRoot = library.kind === 'electron' && library.ready ? library.label : '';
+  const [ground, setGround] = useState<Overlay | null>(null);
+  const overlay =
+    ground && ground.animation === state.animation && ground.body === state.character
+      ? ground
+      : null;
+  useEffect(() => setGround(null), [gameRoot, state.animation, state.character]);
   const [testing, setTesting] = useState(false);
   const [saves, setSaves] = useState(0);
   const [notice, setNotice] = useState('');
@@ -1176,27 +1185,46 @@ const Shell: React.FC = () => {
     return true;
   };
 
-  const cloneEntity = async (name: string) => {
+  const cloneEntity = async (name: string, template?: string) => {
     if (!selectedFile || !state.animFile || saveDirty || externalChange)
       throw new Error('Save or reload the current files before cloning.');
     const files = new Map(library.files().map((f) => [f.name, f.content]));
-    const copy = clonePair(files, selectedFile, state.animFile, name);
+    const source = template ?? selectedFile;
+    const anim =
+      source === selectedFile ? state.animFile : findAnimationFile(source, (f) => files.has(f));
+    const copy = clonePair(files, source, anim, name);
+    const body = parseCharacterDocument(copy.text);
+    const generated = templateMoves(body, copy.moves);
+    const moves = parseAnimationDocument(generated.moves);
+    const pair = { file: copy.file, animFile: copy.animFile, body, moves };
+    const problems = [...pairProblems(pair), ...dependencyProblems(pair, bodies)];
+    const errors = problems.filter((p) => p.severity === 'error');
+    if (errors.length) throw new Error(errors[0].message);
+
     const version = library.backendVersion;
-    await library.verifySources([selectedFile, state.animFile], [copy.file, copy.animFile]);
+    await library.verifySources([source, anim], [copy.file, copy.animFile]);
     if (version !== library.backendVersion) throw new Error('Source changed before cloning.');
     await library.save(copy.file, copy.text);
     if (version !== library.backendVersion)
       throw new Error('Source changed after copying the body.');
     try {
-      await library.save(copy.animFile, copy.moves);
+      await library.save(copy.animFile, generated.moves);
     } catch (error) {
       throw new Error(
         'Created ' + copy.file + ' but could not create ' + copy.animFile + '. ' + String(error)
       );
     }
-    return (
-      'Created ' + copy.file + ' and ' + copy.animFile + '. Register in ' + copy.registration + '.'
-    );
+    return [
+      'Created ' + copy.file + ' and ' + copy.animFile + '.',
+      generated.missing.length ? 'Review generated poses: ' + generated.missing.join(', ') : '',
+      ...problems.map((p) => p.message),
+      'Register after reviewing the preview from npm run --silent author -- register ' +
+        name +
+        ' ' +
+        parseCharacterDocument(files.get(source)!).name,
+    ]
+      .filter(Boolean)
+      .join(' ');
   };
 
   const required = state.character
@@ -1524,6 +1552,7 @@ const Shell: React.FC = () => {
         ) : mode === 'character' && hasAnimation ? (
           <ErrorBoundary label="Stage">
             <StageViewer
+              overlay={overlay}
               showModels={previewSettings.models}
               heldItem={heldItem}
               character={state.character!}
@@ -1612,6 +1641,8 @@ const Shell: React.FC = () => {
           {bodyOpen || !state.animation ? (
             <ErrorBoundary label="Body inspector">
               <BodyInspector
+                templates={bodies}
+                links={<Links select={jumpTo} />}
                 key={selectedFile}
                 file={selectedFile}
                 issues={bodyIssues}
@@ -1621,6 +1652,18 @@ const Shell: React.FC = () => {
           ) : (
             <ErrorBoundary label="Inspector">
               <Inspector
+                links={<Links select={jumpTo} />}
+                ground={
+                  gameRoot ? (
+                    <GroundPreview
+                      root={gameRoot}
+                      animation={state.animation}
+                      body={state.character}
+                      overlay={overlay}
+                      update={setGround}
+                    />
+                  ) : null
+                }
                 character={state.character}
                 animation={state.animation}
                 animationName={state.animationName}

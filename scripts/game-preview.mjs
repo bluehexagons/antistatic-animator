@@ -73,6 +73,7 @@ const loadGame = async (game) => {
         load(id) {
           if (id === '\0game') {
             return `export { Animation } from '${source('animation')}';
+              export * from '${source('character-ik')}';
               export * from '${source('bubbles')}';`;
           }
           if (!id.startsWith('\0stub:')) return null;
@@ -125,7 +126,8 @@ const createFighter = (character) => {
       ])
     ),
     hurtbubbleCount: character.hurtbubbles.length,
-    hurtbubbles: character.hurtbubbles.map(({ i1, i2 }) => ({
+    hurtbubbles: character.hurtbubbles.map(({ i1, i2, ik }) => ({
+      ik: ik ?? -1,
       i1,
       i2,
       from: point(),
@@ -164,6 +166,7 @@ export const comparePreview = async (game, animator, registered) => {
   const differences = [];
   let frames = 0;
   let hits = 0;
+  let grounded = 0;
 
   for (const file of readdirSync(directory).filter((name) => name.endsWith('_anim.json'))) {
     const character = read(file.replace('_anim', ''));
@@ -177,6 +180,58 @@ export const comparePreview = async (game, animator, registered) => {
     const radii = animator.characterInfo.radiusScales(character);
 
     for (const [name, source] of Object.entries(authored)) {
+      if (character.itemGrip)
+        for (const face of [1, -1]) {
+          const fighter = createFighter(character);
+          const slope = face === 1 ? 0 : 16;
+          const edge = face === 1 ? 100 : 3;
+          const rise = Math.tan((slope * Math.PI) / 180);
+          const limit = edge * fighter.skeletonScale;
+          fighter.face = face;
+          fighter.airborne = false;
+          fighter.platform = {
+            velocityAt: () => 0,
+            x: -250,
+            y: 250 * rise,
+            x2: limit,
+            y2: -limit * rise,
+            top: true,
+            collisionEnabled: true,
+          };
+          const motion = animator.groundFrames(
+            { body: character, animation: source, slope, face, edge },
+            core
+          );
+          const move = new core.Animation(fighter, loaded[name]);
+          move.endAnimation = () => {};
+          fighter.activeAnimation = move;
+          fighter.lastHurtbubbles = loaded[name].keyframes[0].hurtbubbles;
+          fighter.lastHurtbubbleModelTransforms = null;
+          for (const frame of motion) {
+            core.clearHitbubbles();
+            move.step();
+            if (fighter.airborne || fighter.posedFace !== face) break;
+            grounded++;
+            const check = (part, expected, actual) => {
+              if (expected.some((v, i) => Math.abs(v - actual[i]) > 1e-3))
+                differences.push(
+                  character.name + ' ' + name + ' ground ' + part + ' ' + expected + ' vs ' + actual
+                );
+            };
+            const scale = fighter.skeletonScale;
+            const point = ([x, y]) => [x * scale, -y * scale];
+            fighter.hurtbubbles.forEach(({ from, to }, i) => {
+              const bone = frame.bones[i];
+              check('bone ' + i, [...point(bone), ...point(bone.slice(2))], [...from, ...to]);
+            });
+            check('count', [frame.hits.length], [core.getHitbubbleCount()]);
+            frame.hits
+              .slice(0, core.getHitbubbleCount())
+              .forEach((hit, i) =>
+                check('hit ' + i, point(hit), [core.hitbubbles[i].x, core.hitbubbles[i].y])
+              );
+          }
+        }
       const fighter = createFighter(character);
       const scale = fighter.skeletonScale;
       const animation = new core.Animation(fighter, loaded[name]);
@@ -227,5 +282,5 @@ export const comparePreview = async (game, animator, registered) => {
       }
     }
   }
-  return { differences, frames, hits };
+  return { differences, frames, hits, grounded };
 };

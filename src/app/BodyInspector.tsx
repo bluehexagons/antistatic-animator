@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useAnimator } from '../animator/context/AnimatorContext';
 import { applyPatch, pointer } from '../animator/operations/document-patch';
+import type { EntityData } from '../animator/types';
+import { requiredMoves, record } from '../animator/project';
 import { kindOf, type Problem } from '../animator/project';
 import { NumberInput } from './NumberInput';
 
@@ -26,21 +28,29 @@ function fields(value: unknown, saved: unknown, path: string[] = []): Field[] {
 }
 
 export function BodyInspector({
+  links,
   file,
   issues,
   onClone,
+  templates,
 }: {
   file: string;
+  links?: React.ReactNode;
   issues: Problem[];
-  onClone?: (name: string) => Promise<string>;
+  templates?: EntityData[];
+  onClone?: (name: string, template?: string) => Promise<string>;
 }) {
   const { state, savedCharacter, dispatch } = useAnimator();
   const [query, setQuery] = useState('');
+  const [showLinks, setShowLinks] = useState(false);
   const [onlyChanges, setOnlyChanges] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const body = state.character!;
+  const [template, setTemplate] = useState('');
+  const base = templates?.find((t) => t.name === template) ?? body;
+
   const groups = new Map<string, Field[]>();
   for (const field of fields(body, savedCharacter)) {
     if (onlyChanges && field.saved === field.value) continue;
@@ -92,6 +102,12 @@ export function BodyInspector({
           </div>
         ))}
       </div>
+      {links && (
+        <details className="section" onToggle={(e) => setShowLinks(e.currentTarget.open)}>
+          <summary className="sectionHeader">Linked entities</summary>
+          {showLinks && <div className="sectionBody">{links}</div>}
+        </details>
+      )}
       {onClone && (
         <details className="section">
           <summary className="sectionHeader">Clone entity</summary>
@@ -102,7 +118,14 @@ export function BodyInspector({
               if (!name || busy) return;
               setBusy(true);
               try {
-                setMessage(await onClone(name.trim()));
+                setMessage(
+                  await onClone(
+                    name.trim(),
+                    template && template !== body.name
+                      ? template.toLowerCase() + '.json'
+                      : undefined
+                  )
+                );
                 setName('');
               } catch (error) {
                 setMessage((error as Error).message);
@@ -112,9 +135,32 @@ export function BodyInspector({
             }}
           >
             <p className="stageHint">
-              Copy the saved body and moves into a new file pair. Registration in the game is
-              separate.
+              Start with a saved template. Missing required moves receive a held pose. Edit physics,
+              model, grip and behavior in the new body before registration.
             </p>
+            {templates && (
+              <>
+                <select
+                  className="filterInput"
+                  aria-label="Entity template"
+                  value={base.name}
+                  onChange={(e) => setTemplate(e.target.value)}
+                >
+                  {templates.map((b) => (
+                    <option key={b.name} value={b.name}>
+                      {String(b.projectileKind ?? kindOf(b))} · {b.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="stageHint">
+                  {[base.category, record(base.brain).kind, record(base.model).name, base.label]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  <br />
+                  Required poses · {requiredMoves(base).join(', ') || String(base.defaultAnimation)}
+                </div>
+              </>
+            )}
             <div className="cloneLine">
               <input
                 aria-label="New entity name"

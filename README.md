@@ -160,6 +160,10 @@ send the same directive as an HTTP response header.
   including array/object values, with schema-aware dropdowns and lint
 - Search across moves, callbacks, references, models, stage objects and issues
 - Jump from frame data to an active hit or follow links between moves
+- Frame-by-frame [Training playtests](docs/authoring.md), regression assertions,
+  contact sheets, pinned baselines and grounded pose overlays in Electron
+- Move comparisons, hit coverage, event timing and links across entities
+- Templates, registry edits and asset checks for new entity variants
 - Body field editing with per-field restore, entity cloning, and move renames
   that update local references
 - JSONC-preserving edits to bodies, animations and stages

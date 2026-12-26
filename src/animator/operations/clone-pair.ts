@@ -1,3 +1,6 @@
+import { requiredMoves } from '../project';
+import { defaultPose } from './animation-map';
+import { renderAnimationFile } from './file-operations';
 import { patchJson } from '../../patch-json';
 import { dataFileKey } from '../../utils';
 import { parseAnimationDocument, parseCharacterDocument } from '../parsing';
@@ -43,4 +46,25 @@ export function clonePair(
   const text = patchJson(original, body, next);
   assertRoundTrip(text, next);
   return { file, animFile, text, moves, registration: registrationFor(body) };
+}
+
+/** Fill absent required poses in an incomplete template without inventing attacks. */
+export function templateMoves(body: EntityData, source: string) {
+  const moves = parseAnimationDocument(source);
+  const missing = requiredMoves(body).filter((name) => !Object.hasOwn(moves, name));
+  if (!missing.length) return { moves: source, missing };
+  const opening =
+    Object.values(moves)
+      .map((a) => a.keyframes[0]?.hurtbubbles)
+      .find(Array.isArray) ?? defaultPose(body);
+  for (const name of missing)
+    moves[name] = {
+      type: 'movement',
+      transition: name,
+      keyframes: [
+        { duration: 1, hurtbubbles: opening },
+        { duration: 1, hurtbubbles: true },
+      ],
+    };
+  return { moves: renderAnimationFile(source, moves), missing };
 }

@@ -576,3 +576,23 @@ export const matchesRow = (row: SearchRow, query: string) => {
     .split(/\s+/)
     .every((part) => text.includes(part));
 };
+
+/** Typed spawn edges, including unresolvable destinations, for navigation and scripts. */
+export function entityLinks(pairs: Pair[], entity: string) {
+  return pairs.flatMap((source) =>
+    dependencies(source).flatMap((link) => {
+      if (typeof link.name !== 'string' || (source.body.name !== entity && link.name !== entity))
+        return [];
+      const target = pairs.find((p) => p.body.name === link.name);
+      return [
+        {
+          ...link,
+          from: source.body.name,
+          to: link.name,
+          source: source.file,
+          destination: target?.file,
+        },
+      ];
+    })
+  );
+}

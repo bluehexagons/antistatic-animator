@@ -68,6 +68,8 @@ const watch = (
 contextBridge.exposeInMainWorld('electronAPI', {
   listGameSources: () => ipcRenderer.invoke('list-game-sources'),
   resolveGameSource: (directory: string) => ipcRenderer.invoke('resolve-game-source', directory),
+  solveGround: (root: string, ground: unknown) =>
+    ipcRenderer.invoke('import-game-preview', root, ground),
   importGamePreview: (root: string) => ipcRenderer.invoke('import-game-preview', root),
   showOpenDialog: (config: Electron.OpenDialogOptions) =>
     ipcRenderer.invoke('showOpenDialog', config),

@@ -429,3 +429,77 @@ it('protects the implicit opening and fighter item action poses', async () => {
     ]),
   });
 });
+
+it('compares reach and frame windows without changing the move', async () => {
+  expect(await run('analyze', 'Rig', 'jab')).toMatchObject({
+    ok: true,
+    bounds: { left: -3, right: 3 },
+    markers: expect.arrayContaining([
+      expect.objectContaining({ kind: 'Hit', first: 2 }),
+      expect.objectContaining({ kind: 'Callback', first: 5 }),
+    ]),
+  });
+});
+it('reviews a guarded multi-document batch and rejects stale inputs or failed tests before any write', async () => {
+  await run('clone', 'Rig', 'Twin', '--write');
+  const edits = [
+    { target: 'Rig', field: 'body', patch: [{ op: 'replace', path: '/width', value: 11 }] },
+    {
+      target: 'Twin',
+      field: 'moves',
+      patch: [{ op: 'replace', path: '/jab/keyframes/0/hitbubbles/0/damage', value: 12 }],
+    },
+  ];
+  const args = ['batch', JSON.stringify(edits)];
+  const plan = await run(...args);
+  if (!('revision' in plan)) throw new Error('Expected preview');
+  expect(plan).toMatchObject({ written: false, changes: ['rig.json', 'twin_anim.json'] });
+  const original = read('rig.json');
+  await expect(run(...args, '--write')).rejects.toThrow(/expect/);
+  await expect(
+    run(
+      'batch',
+      JSON.stringify([
+        ...edits,
+        { ...edits[0], patch: [{ op: 'test', path: '/width', value: 19 }] },
+      ])
+    )
+  ).rejects.toThrow();
+  write('twin.json', read('twin.json') + ' ');
+  await expect(run(...args, '--expect', String(plan.revision), '--write')).rejects.toThrow(
+    /Revision/
+  );
+  expect(read('rig.json')).toEqual(original);
+  const second = await run(...args);
+  expect(
+    await run(...args, '--expect', String('revision' in second && second.revision), '--write')
+  ).toMatchObject({ written: true });
+  expect(read('rig.json')).toContain('/* world */ 11');
+  expect(read('twin_anim.json')).toContain('/* power */ 12');
+});
+it('registers a fighter variant without overwriting unrelated declarations', async () => {
+  await run('clone', 'Rig', 'Twin', '--write');
+  mkdirSync(join(root, 'app/src/game'), { recursive: true });
+  const roster = join(root, 'app/src/game/characters.ts');
+  writeFileSync(roster, "export const characters: string[] = ['Rig'];");
+  const module = join(root, 'app/characters/rig.ts');
+  writeFileSync(
+    module,
+    "import { registerEntity } from '../src/game/entities.js';\nconst build = characterBuilder('Rig', { init });\nregisterEntity('Rig', build, {});"
+  );
+  const plan = await run('register', 'Twin', 'Rig');
+  expect(readFileSync(roster, 'utf8')).not.toContain('Twin');
+  expect(
+    await run(
+      'register',
+      'Twin',
+      'Rig',
+      '--write',
+      '--expect',
+      String('revision' in plan && plan.revision)
+    )
+  ).toMatchObject({ written: true });
+  expect(readFileSync(module, 'utf8')).toContain("characterBuilder('Twin', { init })");
+  expect(await run('audit', 'Twin')).toMatchObject({ ok: true });
+  await expect(run('register', 'Twin', 'Rig')).rejects.toThrow(/registered/);
+});

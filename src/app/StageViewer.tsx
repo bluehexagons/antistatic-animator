@@ -51,6 +51,7 @@ import { fighterModels } from '../models/placement';
 import { entityParts, fighterParts, heldItemModels, type PreviewItem } from '../models/entities';
 
 export interface StageViewerProps {
+  overlay?: import('./GroundPreview').Overlay | null;
   showModels?: boolean;
   heldItem?: PreviewItem;
   character: EntityData;
@@ -84,6 +85,7 @@ interface Size {
 }
 
 export const StageViewer: React.FC<StageViewerProps> = ({
+  overlay,
   character,
   showModels = true,
   heldItem,
@@ -163,6 +165,11 @@ export const StageViewer: React.FC<StageViewerProps> = ({
     [camera.scale, ox, oy]
   );
 
+  const ground =
+    overlay?.frames[
+      animation.keyframes.slice(0, keyframe).reduce((total, k) => total + k.duration, 0) +
+        Math.floor(tick)
+    ];
   const kf = animation.keyframes[keyframe];
   /** The pose that edits change. */
   const hurtbubbles = kf?.hurtbubbles && Array.isArray(kf.hurtbubbles) ? kf.hurtbubbles : null;
@@ -951,6 +958,41 @@ export const StageViewer: React.FC<StageViewerProps> = ({
         {renderModelTransforms()}
         {renderShield()}
         {renderHitbubbles()}
+        {ground && overlay && (
+          <g className="groundOverlay" pointerEvents="none" stroke="var(--good)" fill="none">
+            <line
+              x1={toSvgX(-200)}
+              y1={toSvgY(-200 * Math.tan((overlay.slope * Math.PI) / 180))}
+              x2={toSvgX(overlay.edge)}
+              y2={toSvgY(overlay.edge * Math.tan((overlay.slope * Math.PI) / 180))}
+              strokeWidth={2}
+            />
+            {ground.bones.map(([x, y, x2, y2, r], i) => (
+              <polygon
+                key={i}
+                points={getCapsulePoints(
+                  toSvgX(x),
+                  toSvgY(y),
+                  toSvgX(x2),
+                  toSvgY(y2),
+                  r * camera.scale
+                )}
+                strokeWidth={1.6}
+              />
+            ))}
+            {showHitboxes &&
+              ground.hits.map(([x, y, r], i) => (
+                <circle
+                  key={'h' + i}
+                  cx={toSvgX(x)}
+                  cy={toSvgY(y)}
+                  r={r * camera.scale}
+                  stroke="var(--accent-warm)"
+                  strokeWidth={2}
+                />
+              ))}
+          </g>
+        )}
         {renderLabels()}
         {groupOverlay}
         {selectedOverlay}

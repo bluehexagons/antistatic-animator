@@ -3277,3 +3277,70 @@ button.btn.ghost.primary {
     overflow-x: auto;
   }
 }
+.groundForm {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.groundForm input[type='number'] {
+  width: 65px;
+  margin-left: 6px;
+}
+.studyTable {
+  font: 11px/1.55 var(--font-mono);
+  text-align: right;
+  width: 100%;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+}
+.studyTable tr > *:first-child {
+  text-align: left;
+  color: var(--fg-dim);
+}
+.studyTable th:nth-child(2) {
+  color: var(--accent);
+}
+.studyTable th:nth-child(3) {
+  color: #69c6f6;
+}
+.coverage {
+  background: var(--bg-0);
+  height: 140px;
+  width: 100%;
+}
+.studyLane {
+  display: grid;
+  grid-template-columns: 67px minmax(0, 1fr);
+  font-size: 11px;
+  margin: 6px 0;
+  color: var(--fg-dim);
+}
+.studyLane button {
+  position: relative;
+  display: block;
+  width: 100%;
+  font: 11px var(--font-mono);
+  text-align: left;
+  padding: 4px 2px;
+  background: var(--bg-0);
+  border: none;
+  margin-bottom: 2px;
+  color: var(--fg);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.studyLane button span {
+  display: block;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  background: #ff954845;
+}
+.studyLane button:hover {
+  background: var(--bg-4);
+}

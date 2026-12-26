@@ -1,4 +1,9 @@
 /** Data-only entry point for local authoring scripts and agents. */
+import { analyze } from './animator/operations/analysis';
+import { audit } from './audit';
+import { batch } from './batch';
+import { registration } from './registration';
+import { entityLinks } from './animator/project';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
@@ -51,6 +56,11 @@ const help = {
     'patch stages/NAME stage PATCH',
     'rename ENTITY MOVE NEW_NAME',
     'clone ENTITY NEW_NAME',
+    'register ENTITY TEMPLATE',
+    'references ENTITY',
+    'audit [ENTITY]',
+    'analyze ENTITY MOVE',
+    'batch JSON',
   ],
   flags: [
     '--kind fighter|item|npc|projectile|stage',
@@ -174,10 +184,15 @@ export async function author(args: string[], cwd: string) {
     patch: [4],
     rename: [4],
     clone: [3],
+    register: [3],
+    references: [2],
+    audit: [1, 2],
+    analyze: [3],
+    batch: [2],
   };
   if (!Object.hasOwn(counts, command) || !counts[command].includes(positionals.length))
     throw new Error('Invalid command or arguments. Use author --help.');
-  if (values.write && !['patch', 'rename', 'clone'].includes(command))
+  if (values.write && !['patch', 'rename', 'clone', 'batch', 'register'].includes(command))
     throw new Error('--write requires an edit command');
   if (
     values.kind &&
@@ -191,6 +206,33 @@ export async function author(args: string[], cwd: string) {
   const { pairs, stages, problems } = project;
   const fails = (issue: { severity: string }) =>
     issue.severity === 'error' || (values.strict && issue.severity === 'warn');
+  const guarded = (
+    changes: Map<string, string>,
+    summary: unknown,
+    problems: typeof project.problems
+  ) => {
+    const read = [...files.keys()];
+    const current = createHash('sha256')
+      .update(revision(files, read))
+      .update(JSON.stringify([...changes]))
+      .digest('hex');
+    if ((values.write || values.expect !== undefined) && values.expect !== current)
+      throw new Error('Revision changed or missing. Preview and supply --expect.');
+    const ok = !problems.some(fails);
+    const written = Boolean(ok && values.write && changes.size);
+    if (written) commit(paths, files, changes, read);
+    return { ok, revision: current, written, changes: [...changes.keys()], summary, problems };
+  };
+  if (command === 'audit') {
+    const selected = target ? pairs.filter((p) => p.body.name === target) : pairs;
+    if (!selected.length) throw new Error('Unknown entity');
+    const results = audit(root, selected);
+    return { ok: results.every((r) => r.issues.length === 0), results };
+  }
+  if (command === 'batch') {
+    const plan = batch(files, JSON.parse(target === '-' ? readFileSync(0, 'utf8') : target));
+    return guarded(plan.changes, plan.summary, plan.problems);
+  }
   if (command === 'list') {
     const entries = [
       ...pairs.map(({ body, file, animFile, moves }) => ({
@@ -232,6 +274,29 @@ export async function author(args: string[], cwd: string) {
     if (errors.length) return { ok: false, problems: errors };
     throw new Error('Unknown entity or stage ' + target);
   }
+  if (command === 'register') {
+    const template = pairs.find((p) => p.body.name === field);
+    if (!pair || !template) throw new Error('Choose the destination and its registered template');
+    const plan = registration(root, pair, template);
+    for (const [key, text] of plan.files) files.set(key, text);
+    for (const [key, path] of plan.paths) paths.set(key, path);
+    return guarded(plan.changes, plan.edits, problems);
+  }
+  if (command === 'references' && pair) {
+    const references = entityLinks(pairs, pair.body.name);
+    return {
+      ok: true,
+      references,
+      registry: audit(root, [pair])[0],
+      callbacks: Object.entries(pair.moves).flatMap(([move, m]) =>
+        moveEvents(m).map((e) => ({ move, ...e }))
+      ),
+      registration: kindOf(pair.body),
+      required: requiredMoves(pair.body),
+    };
+  }
+  if (command === 'analyze' && pair)
+    return { ok: true, ...analyze(pair.body, details(pair, field).animation) };
   const read = stage ? [stage] : [pair.file, pair.animFile];
   const current = revision(files, read);
   if (values.expect !== undefined && current !== values.expect)

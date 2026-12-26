@@ -89,6 +89,51 @@ display names, models, callback implementations, spawned entities and
 game-specific behavior. Some item actions have dedicated templates in game
 code and need changes there before another item can use them.
 
+### Trace a move and its dependencies
+
+Expand **Move analysis** to compare timing and reach with a second move.
+Click an event to jump to it. The overlay combines hit paths at a fixed
+origin, with the comparison in blue. Select **Linked entities** in Body
+or the move inspector to follow a spawn or find the move that creates it.
+Save first when changing entities.
+
+In Electron, choose **Ground preview**, set a slope, right edge and facing
+and click **Preview ground**. This runs the trusted checkout's grounded pose
+solver on the open edit. Green shows the solved rig and gold shows hits.
+Refresh after editing. For conditional hits, stage movement, attached items
+and throw trajectories use Playtest on the saved files.
+
+```sh
+npm run --silent author -- analyze Silicon jab
+npm run --silent author -- references PingerPulse
+npm run --silent author -- audit
+```
+
+### Create and register a variant
+
+In **Body → Clone entity**, pick a saved template of the desired kind.
+The editor supplies missing required poses and validates the pair. Replace
+placeholder poses before playtesting. The CLI clone copies the files as-is.
+
+```sh
+npm run --silent author -- clone Rock PracticeRock
+# Review and apply the clone before previewing registration.
+npm run --silent author -- register PracticeRock Rock
+# Review and apply registration before auditing.
+npm run --silent author -- audit PracticeRock
+```
+
+Use the guarded write procedure below for both steps. Only `register`
+changes TypeScript. It recognizes the current game registries, reuses
+template visuals and hooks, and increments item rules for nonfighters.
+Fighter variants share the original character module and handler table.
+Choose the original fighter as the template. Review the entire diff.
+`audit` checks roster declarations, model names, menu icons, NPC looks and
+installed item/NPC translation keys. It cannot verify custom callbacks.
+Give distinct content its own labels and assets in the sister projects.
+Build the game, run `npm run check:game` here and test the new entity in
+Training before committing.
+
 ### Use a guarded command-line edit
 
 All mutations preview by default. Read `changes`, `summary`, `problems` and
@@ -105,6 +150,15 @@ npm run --silent author -- patch Rock moves "$edit" --strict
 npm run --silent author -- patch Rock moves "$edit" --strict --expect "${REVISION:?}" --write
 npm run --silent author -- check Rock --strict
 ```
+
+For related edits, `batch` accepts an ordered array of objects with
+`target` (entity name or stage filename stem), `field` (`body`, `moves`,
+`stage`) and `patch` (the same operation array as above). Use
+`npm run --silent author -- batch - --strict < edits.json`. The editor
+validates the combined result. Both batch and registration bind the
+revision to the project and proposed edits. File writes attempt rollback on
+failure. Pause live reload across multi-file changes, since a watcher can
+observe intermediate files.
 
 More dry runs, including a patch from standard input
 

@@ -62,10 +62,10 @@ Use the [authoring CLI](docs/authoring.md) from this checkout after selecting
 Node. Start with `npm run --silent author -- help`. Use `list`, `find`, `inspect`
 and `frame` to locate an edit. The default game is `../antistatic`. Pass
 `--game PATH` to select a different checkout. Read the JSON preview from
-`patch`, `rename` or `clone`, then repeat with `--expect REVISION --write`
+`patch`, `rename`, `clone`, `batch` or `register`, then repeat with `--expect REVISION --write`
 when applying an authorized edit. Review the game diff and run
-`npm run --silent author -- check --strict`. The CLI reads the selected game
-as data only. For a trusted checkout, `npm run check:game` also executes game
+`npm run --silent author -- check --strict`. `author` reads the game as data. Only `register` can write game
+TypeScript. Inspect its registry edits and run `audit` after registration. For a trusted checkout, `npm run check:game` also executes game
 code to verify handler registration and preview behavior. A new entity pair
 needs registration in the game and its own gameplay tests.
 

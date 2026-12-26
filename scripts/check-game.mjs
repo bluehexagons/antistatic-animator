@@ -118,18 +118,35 @@ const { entityHandlers, catalog } = await withPreviewGame(game, (engine, files) 
     JSON.stringify(previewCatalog(engine, files, interpolate.interpolatedPose))
   ),
 }));
-const registered = (character) =>
-  entityHandlers.get(character.name) ??
-  new Set(
-    members(
-      block(
-        source(`app/characters/${character.name.toLowerCase()}.ts`),
-        `registerEntity('${character.name}', build, {`,
-        '});'
-      ),
-      2
+const variants = new Map(
+  [
+    ...sources.matchAll(
+      /registerEntity\(\s*'([a-zA-Z0-9_]+)',\s*characterBuilder\([^;]+?entityLoaders\.get\('([a-zA-Z0-9_]+)'\)!\.handlers/g
+    ),
+  ].map(([, name, parent]) => [name, parent])
+);
+const registered = (character) => {
+  const seen = new Set();
+  while (variants.has(character.name)) {
+    if (seen.has(character.name))
+      throw new Error('Cyclic variant registration for ' + character.name);
+    seen.add(character.name);
+    character = { name: variants.get(character.name) };
+  }
+  return (
+    entityHandlers.get(character.name) ??
+    new Set(
+      members(
+        block(
+          source(`app/characters/${character.name.toLowerCase()}.ts`),
+          `registerEntity('${character.name}', build, {`,
+          '});'
+        ),
+        2
+      )
     )
   );
+};
 const sakurai = block(source('app/src/game/gamemodes.ts'), '  Antistatic: {', '  },');
 const sakuraiValue = (name) => Number(sakurai.match(new RegExp(`SAKURAI_${name}: ([\\d.]+)`))[1]);
 const checks = {
@@ -286,11 +303,16 @@ check('stage files', () => {
 
 const warn = console.warn;
 console.warn = () => {};
-const preview = await comparePreview(game, { interpolate, characterInfo, stageUtils }, registered);
+const { groundFrames } = await vite.ssrLoadModule('/src/runtime/ground.ts');
+const preview = await comparePreview(
+  game,
+  { interpolate, characterInfo, stageUtils, groundFrames },
+  registered
+);
 console.warn = warn;
 check('character preview', () => {
   none(preview.differences);
-  return ` (${preview.frames} frames, ${preview.hits} hitbubbles)`;
+  return ` (${preview.frames} frames, ${preview.hits} hitbubbles, ${preview.grounded} grounded frames)`;
 });
 
 await vite.close();
