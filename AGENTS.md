@@ -9,7 +9,9 @@ This is an Electron + React + TypeScript animator for fighting-game hitboxes and
 Development environments commonly have related repositories checked out next to this one:
 
 - `../antistatic` is the main Antistatic game repo. Use the neighboring checkout
-  to look up game behavior and run `npm run check:game`. Load game content from
+  to look up game behavior. Follow the game's
+  [Animator workflow](https://github.com/bluehexagons/antistatic/blob/main/docs/development/dependencies.md#using-antistatic-animator)
+  for worktree selection, Training live sync and game validation. Load game content from
   the installation or checkout that the user opens when a feature needs it.
   Do not copy game data, asset files, or generated extracts into this project.
   When a small code helper is needed, check its license and document its

@@ -217,7 +217,7 @@ for (const [kf, slice] of window.Tools.insertBubble(3)) {
   slice[3] = 0;   // state
 }
 
-// Save current animation; resolves to true on success, false on failure
+// Save moves and any pending body edits. Resolves to false on failure.
 await window.Tools.save();
 ```
 

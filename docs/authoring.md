@@ -67,9 +67,21 @@ Click a keyframe in the issues list to inspect the source.
 A rename updates known local references, including self-loops, redirect
 destinations, the default animation and item grip poses, in one undo step.
 Controller request names, opponent moves, callback strings and other entities
-are outside its scope. Review references in game code separately. Required
-item, NPC and projectile moves are protected. Check references before deleting
-other moves.
+are outside its scope. Review references in game code separately. Use
+`inspect ENTITY` to see protected moves. These include `idle` on fighters
+without a default animation and `idle`, `airborne` and `crouched` for fighter
+item grips. Check references before deleting other moves.
+
+Use `<lowercase-name>.json` and `<lowercase-name>_anim.json` in the game.
+Stages also need the `.json` extension. Both loaders accept comments inside
+the files. The editor and CLI can edit standalone `.jsonc` files, but
+`check --strict` flags filenames the game skips. Resolve duplicate names,
+competing files and parse errors on disk and reload.
+
+For projectiles, `projectileKind`
+distinguishes a `shot` fired by a move from a `burst` used by a trap or bomb.
+The CLI checks the opening hit on bursts. Older pairs without this field
+still open, but require a game check to distinguish the two roles.
 
 **Clone entity** copies a saved file pair into two new files. Upload sources
 download both files. A clone still needs registration in the game. Review
@@ -108,7 +120,7 @@ npm run --silent author -- rename Carbon jab practiceJab
   `test`, `replace`, `add` and `remove` with non-root JSON Pointer paths.
   Escape a literal slash as `~1` and a tilde as `~0`. Use `/-` to append.
   Parents must exist. A test can assert the old value before changing it.
-- Body patches preserve `name`, `type`, `npc` and `category`. Move paths start
+- Body patches preserve `name`, `type`, `projectileKind`, `npc` and `category`. Move paths start
   with the move name. Use `rename` for reference updates.
 - Cloning requires a new ASCII identifier starting with a letter. Letters,
   digits and underscores are allowed. The suffix `_anim` is reserved.

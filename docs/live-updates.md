@@ -25,10 +25,13 @@ running game's data directory.
 
 - Live sync writes every changed document after edits pause; **Save** remains
   available for an explicit write.
-- Invalid stages and body edits with validation errors pause Live sync.
-  Review **Body** or **Find in project** → **Issues** before saving.
-- When a move rename changes the body too, the editor checks both files
-  before writing. Each file is saved separately. Review both after an
+- Invalid stages, invalid body fields and new move or reference errors
+  pause Live sync. Review **Body** or **Find in project** → **Issues** before
+  saving. A partial import can already have missing dependencies.
+- The editor checks both files of a pair before writing either, even for
+  a move-only edit. A rename that updates the body writes moves first.
+  If the body write fails, the editor tries to restore the previous moves
+  when the file still matches its write. Review both files after an
   interrupted save. See [Authoring game data](authoring.md) for dry runs and
   revision checks when another tool is editing the same project.
 - Writes made by another tool are detected by the Electron backend. The
