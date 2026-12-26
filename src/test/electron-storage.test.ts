@@ -122,6 +122,7 @@ describe('ElectronStorage', () => {
     onError(new Error('watch failed'));
     vi.advanceTimersByTime(100);
     expect(watch).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenCalledTimes(3);
 
     stop();
     expect(cleanup).toHaveBeenCalledTimes(2);

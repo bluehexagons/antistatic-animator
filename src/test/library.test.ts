@@ -9,6 +9,7 @@ const getLibrary = async () => {
 
 describe('Library', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -294,6 +295,54 @@ describe('Library', () => {
     await Promise.all([first, second]);
     expect(writes).toEqual(['{"first":true}', '{"second":true}']);
     expect(lib.get('test.json')).toBe('{"second":true}');
+  });
+
+  it('checks reopened files and distinguishes a replacement from a deletion', async () => {
+    const Library = await getLibrary();
+    vi.useFakeTimers();
+    const lib = new Library();
+    const read = vi.fn(async () => 'original');
+    let event!: () => void;
+    lib.setBackend({
+      kind: 'electron',
+      label: '/game',
+      ready: true,
+      canSave: true,
+      list: async () => ['test.json'],
+      read,
+      write: vi.fn(),
+      watch: (_name, notify) => {
+        event = notify;
+        return () => {};
+      },
+    });
+    await lib.refresh();
+    read.mockResolvedValueOnce('edited while closed');
+    const changed = vi.fn();
+    const stop = lib.watch('test.json', changed);
+    await vi.runAllTimersAsync();
+    expect(changed).toHaveBeenCalledExactlyOnceWith('edited while closed');
+    changed.mockClear();
+
+    read.mockRejectedValueOnce(new Error('temporarily missing'));
+    event();
+    await vi.runAllTimersAsync();
+    expect(changed).not.toHaveBeenCalled();
+
+    const old = Promise.withResolvers<string>();
+    read.mockReturnValueOnce(old.promise);
+    event();
+    await vi.advanceTimersToNextTimerAsync();
+    event();
+    old.resolve('obsolete read');
+    await vi.runAllTimersAsync();
+    expect(changed).not.toHaveBeenCalled();
+
+    read.mockRejectedValue(new Error('deleted'));
+    event();
+    await vi.runAllTimersAsync();
+    expect(changed).toHaveBeenCalledExactlyOnceWith(undefined);
+    stop();
   });
 
   it('reports external file changes but ignores its own cached content', async () => {

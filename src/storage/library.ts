@@ -209,30 +209,39 @@ export class Library {
    * watcher can fire more than once for one write, so compare after a short
    * debounce and ignore changes that already match our cache.
    */
-  watch(name: string, listener: (content: string) => void): () => void {
+  watch(name: string, listener: (content: string | undefined) => void): () => void {
     const backend = this.backend;
     if (!backend?.watch) return () => {};
+    const generation = this.backendGeneration;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let active = true;
+    let latest = 0;
     const check = (attempt = 0) => {
+      if (!active || generation !== this.backendGeneration) return;
       if (timer) clearTimeout(timer);
+      const request = ++latest;
+      const current = () => active && generation === this.backendGeneration && request === latest;
       timer = setTimeout(
-        () => {
+        async () => {
           timer = null;
-          void backend
-            .read(name)
-            .then((content) => {
-              if (active && content !== this.cache.get(name)) listener(content);
-            })
-            .catch(() => {
-              // A file may briefly disappear during an atomic replacement.
-              if (active && attempt < 5) check(attempt + 1);
-            });
+          if (!current()) return;
+          let content: string | undefined;
+          try {
+            content = await backend.read(name);
+          } catch {
+            // Allow a temporary gap during replacement. A persistent deletion
+            // of a cached file is a conflict, even before the next save.
+            if (!current() || !this.cache.has(name)) return;
+            if (attempt < 5) return check(attempt + 1);
+          }
+          if (current() && content !== this.cache.get(name)) listener(content);
         },
         attempt === 0 ? 50 : 100 * attempt
       );
     };
     const unwatch = backend.watch(name, check);
+    // Another editor may have saved this file since the project was opened.
+    check();
     return () => {
       active = false;
       if (timer) clearTimeout(timer);

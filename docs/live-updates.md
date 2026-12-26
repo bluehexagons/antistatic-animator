@@ -3,7 +3,7 @@
 Use the editor's 3D preview while authoring and live updates to check the same
 edits with Antistatic's renderer and gameplay. The animator writes the same
 character and stage files that Antistatic loads.
-The game can replace live character entities or preview stage visuals when
+The game can update live entities in place or preview stage visuals when
 those files change.
 
 ## Setup
@@ -35,9 +35,10 @@ running game's data directory.
   when the file still matches its write. Review both files after an
   interrupted save. See [Authoring game data](authoring.md) for dry runs and
   revision checks when another tool is editing the same project.
-- Writes made by another tool are detected by the Electron backend. The
-  animator shows **Reload changed** instead of silently replacing the editor's
-  in-memory work. Live autosave pauses until the changed source is reloaded.
+- The desktop editor checks for external edits when you open a file and
+  while it stays open. If a file changes or disappears, **Reload changed**
+  appears and Live autosave pauses. Restore a deleted file before reloading
+  if you still need it in the project.
 - Reloading while dirty asks for confirmation because it discards local edits.
   It keeps the open animation, keyframe or stage object where it still exists.
 - Selecting another Electron project changes native filesystem authorization only
@@ -46,6 +47,9 @@ running game's data directory.
   abort on a conflict or read failure. This detects edits during asynchronous
   writing; the File System Access API does not offer an atomic compare-and-swap
   against edits arriving during the final close.
+- Antistatic keeps the fighter's controller, damage, motion, shield energy
+  and held items. Training clears a saved state if it contains a reloaded
+  entity, including a body waiting for reuse. Save a fresh state after editing.
 - Stage preview runs only in offline Training with Live Reload enabled. It
   replaces visual models, emission animation and lighting; collision, hazards,
   wind and gameplay state keep their loaded values. Restart the game to load
@@ -60,7 +64,7 @@ running game's data directory.
   already match the library cache.
 - `src/app/App.tsx` schedules live saves and guards external replacements.
 - Antistatic's `app/src/utils/utils.ts` owns the `WatchedFile` path and
-  `app/src/engine.ts` reloads and replaces matching entities when Live Reload
+  `app/src/engine.ts` queues updates for matching entities when Live Reload
   is enabled. `app/src/game/stage-visual-preview.ts` watches and validates the
   current stage file, then publishes an isolated visual projection.
 

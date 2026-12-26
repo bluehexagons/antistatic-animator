@@ -162,6 +162,7 @@ export class ElectronStorage implements StorageBackend {
             retry();
           }
         );
+        if (retryCount > 0) listener();
       } catch {
         retry();
       }
