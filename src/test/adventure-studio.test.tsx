@@ -30,7 +30,12 @@ it('links a new room without taking a different challenge from the standalone li
         kind: id === 'race' ? ('minigame' as const) : ('scenario' as const),
         goal: 'demo',
         stage: 'Room',
-        fight: { goal: 'survive', timeLimit: 300, label: 'wait' },
+        score: id === 'race' ? ('time' as const) : ('damage' as const),
+        fight: {
+          goal: id === 'race' ? 'route' : 'survive',
+          timeLimit: 300,
+          label: id === 'race' ? 'run' : 'wait',
+        },
       })),
       campaign: {
         title: 'story',
@@ -102,6 +107,27 @@ it('links a new room without taking a different challenge from the standalone li
       { id: 'opening', encounter: 'roomTwo' },
       { id: 'second', encounter: 'room', after: ['opening'] },
     ]);
+    await click('Encounters');
+    await pick(2);
+    await type('raceTwo');
+    await click('Duplicate');
+    await type('survival');
+    await click('New');
+    await click('Save');
+    expect(saveAdventure.mock.calls.at(-1)![1].encounters.slice(-2)).toMatchObject([
+      { ...source.data.encounters[2], id: 'raceTwo' },
+      {
+        id: 'survival',
+        kind: 'scenario',
+        score: 'damage',
+        title: 'arena',
+        fight: { goal: 'survive', label: 'wait', timeLimit: 1800 },
+      },
+    ]);
+    await click('Campaign');
+    expect(host.querySelector<HTMLSelectElement>('[aria-label="Link encounter"]')?.value).toBe(
+      'survival'
+    );
     expect(source.data.encounters).toHaveLength(3);
   } finally {
     await act(async () => root.unmount());

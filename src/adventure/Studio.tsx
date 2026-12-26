@@ -222,13 +222,14 @@ export function Studio({ root, close }: Props) {
       }
       if (tab === 'encounter') {
         const e = structuredClone(entry ?? d.encounters[0]);
-        if (!copy)
-          e.fight = {
-            goal: 'survive',
-            timeLimit: 1800,
-            label:
-              d.encounters.find((c) => c.fight.goal === 'survive')?.fight.label ?? e.fight.label,
-          };
+        if (!copy) {
+          const template = d.encounters.find((c) => c.fight.goal === 'survive') ?? e;
+          e.kind = 'scenario';
+          e.score = 'damage';
+          e.title = template.title;
+          e.goal = template.goal;
+          e.fight = { goal: 'survive', timeLimit: 1800, label: template.fight.label };
+        }
         next.encounters.push({ ...e, id });
         pickRoom(id);
       }

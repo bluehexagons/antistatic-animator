@@ -85,6 +85,7 @@ export type Fight = {
 export type Encounter = {
   id: string;
   kind?: 'scenario' | 'battle' | 'minigame';
+  score?: 'damage' | 'time';
   stage: string;
   fight: Fight;
   title: string;

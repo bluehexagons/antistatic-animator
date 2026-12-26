@@ -17,7 +17,8 @@ your ordinary save.
 ## Make an encounter
 
 1. Enter a permanent ID and choose **Duplicate** to start with an existing
-   battle, or **New** for a timed survival room. Replace the inherited title,
+   battle. **New** starts a survival scenario scored by damage taken, even
+   when the selected encounter is a mini-game. Replace the inherited title,
    goal description and HUD label with Fluent message keys. Add translations
    in the game's translation project. The inspector's **Fight → Goal**
    selects the actual win condition.
