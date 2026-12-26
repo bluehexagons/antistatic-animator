@@ -12,7 +12,10 @@ it('links a new room without taking a different challenge from the standalone li
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
-  const files = vi.spyOn(library, 'files').mockReturnValue([]);
+  const files = vi.spyOn(library, 'files').mockReturnValue([
+    { name: 'rig.json', content: '{"name":"Rig","hurtbubbles":[]}' },
+    { name: 'rig_anim.json', content: '{"idle":{"keyframes":[]}}' },
+  ]);
   const fields = { type: 'object', properties: { id: { type: 'string' } } };
   const source: Source = {
     revision: 'r1',
@@ -51,7 +54,22 @@ it('links a new room without taking a different challenge from the standalone li
     data,
     revision: 'r2',
   }));
-  vi.stubGlobal('electronAPI', { openAdventure: async () => source, saveAdventure });
+  const rehearse = async () => ({
+    frame: 432,
+    outcome: 'won',
+    progress: {
+      id: 'race',
+      encounter: {
+        done: 7,
+        total: 7,
+        won: true,
+        frames: 312,
+        course: { goal: 'route', split: 277, perSlot: { 0: 7 } },
+      },
+    },
+    image: 'data:image/png;base64,',
+  });
+  vi.stubGlobal('electronAPI', { openAdventure: async () => source, saveAdventure, rehearse });
   const click = async (text: string) =>
     act(async () =>
       [...host.querySelectorAll('button')].find((b) => b.textContent === text)!.click()
@@ -109,6 +127,11 @@ it('links a new room without taking a different challenge from the standalone li
     ]);
     await click('Encounters');
     await pick(2);
+    await click('Playtest race');
+    expect(host.querySelector('output')?.textContent).toBe(
+      'race · won · 312 ticks · last split 277'
+    );
+    await click('Back to editing');
     await type('raceTwo');
     await click('Duplicate');
     await type('survival');

@@ -187,6 +187,14 @@ npm run --silent play -- encounter - --game ../antistatic <<'JSON'
 JSON
 ```
 
+For mini-games with `break` or `route` goals, compare runs using
+`progress.encounter.frames` (60 ticks per second). The desktop playtest
+shows this same clock. The top-level `frame` includes the countdown.
+Under `progress.encounter.course`, `split` is the elapsed time when the
+current round opened, or zero in the first round. `perSlot` gives each
+original controller ID's target or marker count. Older games may omit
+these fields.
+
 Expect `won`, `lost` or `active`. Set `capture` to true for a PNG data URL in
 the report. Use the [game guide](https://github.com/bluehexagons/antistatic/blob/main/docs/engine/challenges.md)
 for encounter rules and rollback invariants.

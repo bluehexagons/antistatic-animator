@@ -11,7 +11,16 @@ export interface Rehearsal {
   capture?: boolean;
   expect?: 'won' | 'lost' | 'active';
 }
-type Progress = { id: string; encounter: { done: number; total: number; won: boolean | null } };
+type Progress = {
+  id: string;
+  encounter: {
+    done: number;
+    total: number;
+    won: boolean | null;
+    frames?: number;
+    course?: { goal: 'break' | 'route'; split: number; perSlot: Record<number, number> };
+  };
+};
 export interface Outcome {
   ok: boolean;
   outcome: string;

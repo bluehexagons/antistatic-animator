@@ -270,7 +270,14 @@ export function Studio({ root, close }: Props) {
           });
           show(outcome);
           document.querySelector('.ad-studio section')?.scrollTo(0, 0);
-          message(target + ' · ' + outcome.outcome + ' · frame ' + outcome.frame);
+          const progress = outcome.progress.encounter;
+          const timing =
+            progress.frames === undefined
+              ? 'frame ' + outcome.frame
+              : progress.frames +
+                ' ticks' +
+                (progress.course?.split ? ' · last split ' + progress.course.split : '');
+          message(target + ' · ' + outcome.outcome + ' · ' + timing);
         } else
           message(
             write ? 'Saved adventure.json' : 'Checked project links and all six configurations'
