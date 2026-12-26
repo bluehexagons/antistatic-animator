@@ -60,6 +60,10 @@ export const stageWorldBounds = (stage: StageDocument): StageWorldBounds => {
     maxY: Number.NEGATIVE_INFINITY,
   };
 
+  for (const zone of stage.scene.windZones ?? []) {
+    includePoint(bounds, stagePointToWorld(stage, zone.from));
+    includePoint(bounds, stagePointToWorld(stage, zone.to));
+  }
   for (const collision of stage.scene.collision ?? []) {
     for (const segment of [collision, mirroredCollision(stage, collision)]) {
       if (!segment) continue;

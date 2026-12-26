@@ -9,6 +9,7 @@ import { importPreview } from './runtime/import-preview';
 import { writeFileAtomic } from './storage/atomic-write';
 import { isModelAsset, MODEL_FILE_RE, PREVIEW_DATA } from './storage/types';
 
+import { soundCatalog } from './runtime/sounds';
 import { runScenario } from './runtime/run-scenario';
 import type { Scenario } from './runtime/scenario';
 const tests = new AntistaticProcessManager();
@@ -288,6 +289,13 @@ ipcMain.handle('resolve-game-source', (event, directory: unknown) => {
   return resolveGameSource(requireString(directory, 'directory'));
 });
 
+ipcMain.handle(
+  'sound-cues',
+  (event, root: unknown) => soundCatalog(selectedRoot(event, root)).names
+);
+ipcMain.handle('sound-clip', (event, root: unknown, name: unknown) =>
+  soundCatalog(selectedRoot(event, root)).read(requireString(name, 'cue'))
+);
 ipcMain.handle('import-game-preview', async (event, rootDir: unknown, ground?: unknown) => {
   const root = selectedRoot(event, rootDir);
   const sender = event.sender.id;

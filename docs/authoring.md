@@ -152,7 +152,7 @@ npm run --silent author -- check Rock --strict
 ```
 
 For related edits, `batch` accepts an ordered array of objects with
-`target` (entity name or stage filename stem), `field` (`body`, `moves`,
+`target` (entity name or `stages/NAME`), `field` (`body`, `moves`,
 `stage`) and `patch` (the same operation array as above). Use
 `npm run --silent author -- batch - --strict < edits.json`. The editor
 validates the combined result. Both batch and registration bind the
@@ -193,6 +193,43 @@ checkout, also run `npm run check:game` to execute the game compatibility
 checks, including handler registration and preview comparisons. Complete
 the relevant gameplay tests in the game checkout for changed behavior.
 
+## Preview sound effects
+
+Open the game checkout in Electron and expand **Sound effects** in the move
+inspector. Pick a cue and **Listen** before using **Assign** on the selected
+keyframe or move start. **Clear** removes the assigned field. Turn on
+**Sound** in the preview bar to hear cues during forward playback. The
+editor previews the first local gameplay effect in each eligible entry of
+`app/assets/audio/sfx.jsonc` at reduced gain. The game handles mixing,
+alternate takes, hit-dependent cues and callbacks. Changing sources turns
+playback off.
+
+## Test a stage
+
+- In **Stages**, select **wind zone** and **Add**. Drag the outline or a
+  corner. The arrow shows direction. Edit strength with the two **wind**
+  values. Stage scale changes bounds and can flip direction. Negative Y
+  lifts airborne characters. Overlapping zones add.
+- Choose **Scene playback** on stages with autoplay tracks. Scrub, play,
+  restart or shuffle random starts. A take is repeatable in the editor.
+  Use Training to see the game's random stream and resolved physics.
+- Generated symmetric segments are static in the game. For a position
+  track on an unlinked segment, **Mirror motion** makes the second side
+  explicit and mirrors every position track on the source. Both sides can
+  then be edited independently. Check grabbable edges and launch angles.
+- A project with model assets checks original source slots, overrides,
+  linked lights, animated materials and translucent procedural finishes.
+  Fix issues before saving. Reopen the project after replacing asset files.
+  Run the game's `npm run check:stages` for the complete asset check.
+- Save and run **Playtest** with **Show collision** enabled. Inspect the
+  **Collision** list for floor indices and hazards. Pick **Start on segment**
+  in test conditions to retest at the midpoint. Override Start X for a ledge
+  or use Start height to drop onto a hazard. Check both players' damage.
+  The game reports up to 256 segments. Larger lists are marked truncated.
+- Choose **Capture start, middle and end** for the game's effects, lighting,
+  palette and material rendering. Pin the first run as a baseline, change
+  one property, save and rerun. Select a capture frame for both images.
+
 ## Run a reproducible playtest
 
 Use a trusted **source checkout** with game dependencies and native prerequisites.
@@ -227,6 +264,7 @@ checkouts for both paths. Give a JSON filename or `-` for stdin.
 npm run --silent play -- scenario jab.json --game ../antistatic
 npm run --silent play -- assert jab.json
 npm run --silent play -- compare jab.json --against /path/to/baseline
+npm run --silent play -- compare jab.json --against /path/to/baseline --out local-artifacts/pair
 npm run --silent play -- capture jab.json --out local-artifacts/jab-take
 ```
 
@@ -237,8 +275,12 @@ Damage is the final player-two damage minus starting damage, firstHit the first
 frame above starting damage or null, active the subject's hit frames and
 spawned the unique other non-player names in first-seen order. Compare
 reports all frames with different poses, motion, hits or entity state.
-Capture creates a new directory with PNGs, a contact sheet and run JSON.
-Set `captures` to an array of frame numbers to select specific shots.
+Set `geometry` to true to include moving collision and hazard flags.
+Capture creates a new directory with PNGs, an SVG contact sheet and run
+JSON. Set `captures` to an array of frame numbers to select specific shots.
+Compare with `--out` saves paired evidence and reports which PNGs differ
+byte for byte. Use the same renderer and graphics settings. Differences are
+reported for review. Unmet assertions make the process exit with an error.
 
 For an integration check after building the game, run
 `npm run check:live -- ../antistatic`. It copies the game into a temporary

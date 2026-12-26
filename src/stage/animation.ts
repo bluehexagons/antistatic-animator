@@ -77,14 +77,14 @@ export const sampleStageMaterial = (
 export const evaluateStageAnimation = (
   stage: StageDocument,
   animation: StageAnimation | undefined,
-  frame: number
-): StageAnimationPreview => {
-  const preview: StageAnimationPreview = {
+  frame: number,
+  preview: StageAnimationPreview = {
     models: new Map(),
     collision: new Map(),
     rotations: new Map(),
     materials: new Map(),
-  };
+  }
+): StageAnimationPreview => {
   if (!animation) return preview;
 
   for (const track of animation.tracks) {
@@ -175,3 +175,35 @@ export const evaluateStageAnimation = (
   }
   return preview;
 };
+
+/** A repeatable editor take. The match's random stream also depends on fighter and stage setup. */
+export function sceneFrame(animation: StageAnimation, elapsed: number, take: number) {
+  const duration = stageAnimationDuration(animation);
+  const end = duration - 1;
+  if (end <= 0) return 0;
+  let state = take;
+  for (const letter of animation.id) state = Math.imul(state ^ letter.charCodeAt(0), 16777619);
+  const random = () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  const start = animation.randomStart ? Math.floor(random() * duration) : 0;
+  const backwards = animation.randomStart && random() < 0.5;
+  const time = elapsed * Math.abs(animation.speed || 1);
+  let t = backwards ? start - time : start + time;
+  if (t < 0) t = animation.loop ? -t : 0;
+  if (animation.pingPong) {
+    const phase = animation.loop ? t % (end * 2) : Math.min(t, end * 2);
+    t = end - Math.abs(phase - end);
+  } else t = animation.loop ? t % duration : Math.min(t, end);
+  return (animation.speed ?? 1) < 0 ? end - Math.min(end, t) : t;
+}
+
+export function evaluateScene(stage: StageDocument, elapsed: number, take: number) {
+  const preview = evaluateStageAnimation(stage, undefined, 0);
+  for (const animation of stage.scene.animations ?? []) {
+    if (animation.autoplay)
+      evaluateStageAnimation(stage, animation, sceneFrame(animation, elapsed, take), preview);
+  }
+  return preview;
+}

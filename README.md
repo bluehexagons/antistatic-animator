@@ -83,6 +83,8 @@ npm run dev          # Vite dev server (hot reload)
 npm run build        # Build all: Vite for the renderer, Rolldown for Electron
 npm start            # Run Electron app
 npm run --silent author -- help  # Inspect, validate and edit game data as JSON
+npm run --silent play -- help    # Run a trusted checkout in Training
+npm run check:live   # Verify reload and recovery with a disposable copy
 npm run check        # Full local validation gate
 npm run type-check   # TypeScript validation
 npm run lint         # Code quality checks
@@ -152,6 +154,9 @@ send the same directive as an HTTP response header.
   position-animation tracks
 - Guided collision friction and contact-hazard controls, with runtime units,
   inherited defaults, and validation before saving
+- Wind zones, simultaneous stage playback and mirrored collision tracks
+- Original material slot and procedural surface validation against game assets
+- Opt-in move and keyframe sound effects from the local game in Electron
 - Knockback + smear gizmos, hurtbubble state colouring, z-depth tint
 - Onion-skin, bone-name labels, and a shield overlay
 - Engine-compatible terminal-frame playback, omitted-pose interpolation,

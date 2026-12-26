@@ -19,6 +19,8 @@ import { PresenceFlags } from '../animator/schema';
 import { objHas } from '../utils';
 
 export interface InspectorProps {
+  audio?: React.ReactNode;
+  cues?: string[];
   links?: React.ReactNode;
   ground?: React.ReactNode;
   character: EntityData;
@@ -85,6 +87,8 @@ const Stat: React.FC<{ label: string; value: React.ReactNode }> = ({ label, valu
 );
 
 export const Inspector: React.FC<InspectorProps> = ({
+  audio,
+  cues,
   links,
   ground,
   character,
@@ -130,8 +134,11 @@ export const Inspector: React.FC<InspectorProps> = ({
     [character, animation, animationNames]
   );
   const valueOptions = useMemo(
-    () => valueSuggestions(handlers, animationNames),
-    [handlers, animationNames]
+    () => ({
+      ...valueSuggestions(handlers, animationNames),
+      ...(cues?.length ? { audio: cues } : {}),
+    }),
+    [handlers, animationNames, cues]
   );
   const errorCount = issues.filter((i) => i.severity === 'error').length;
   const warnCount = issues.filter((i) => i.severity === 'warn').length;
@@ -235,6 +242,11 @@ export const Inspector: React.FC<InspectorProps> = ({
       {links && (
         <Section title="Linked entities" defaultOpen={false}>
           {links}
+        </Section>
+      )}
+      {audio && (
+        <Section title="Sound effects" defaultOpen={false}>
+          {audio}
         </Section>
       )}
       {ground && (

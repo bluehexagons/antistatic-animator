@@ -99,4 +99,4 @@ Commit history mostly follows conventional prefixes, for example `feat(animator)
 
 ## Security & Configuration Tips
 
-Do not commit local game data, generated packages, coverage reports, or secrets. Keep renderer file access within the existing Electron, browser File System Access, and drag-and-drop storage paths. The separate authoring CLI reads and writes JSON/JSONC under the selected game's character and stage data directories.
+Do not commit local game data, generated packages, coverage reports, or secrets. Keep renderer file access within the existing Electron, browser File System Access, and drag-and-drop storage paths. The separate authoring CLI edits JSON/JSONC in the selected game's character and stage directories. Its guarded `register` command can also update known game registries. The `play` CLI executes game code and needs a trusted checkout.

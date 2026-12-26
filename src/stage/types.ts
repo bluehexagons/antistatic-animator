@@ -410,6 +410,7 @@ export type StageSelectionKind =
   | 'stage'
   | 'model'
   | 'collision'
+  | 'windZone'
   | 'pointLight'
   | 'fogVolume'
   | 'particleEmitter'

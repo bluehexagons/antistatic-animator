@@ -9,7 +9,7 @@ import {
 import { useWheelZoom } from './camera';
 import { authoredBlastBounds, resolveBlastBounds } from '../stage/blast';
 import { FINE_STEP, snapTo, tidy } from './keyboard';
-import { evaluateStageAnimation } from '../stage/animation';
+import { evaluateStageAnimation, evaluateScene } from '../stage/animation';
 import {
   cameraForStageBounds,
   mirroredCollision,
@@ -42,6 +42,7 @@ export interface StageSceneViewerProps {
   showGrid: boolean;
   previewAnimation?: StageAnimation;
   previewFrame?: number;
+  sceneTake?: number;
   onBeginEdit?: () => void;
   fitRequest?: number;
   settings?: PreviewSettings;
@@ -79,6 +80,7 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
   showGrid,
   previewAnimation,
   previewFrame = 0,
+  sceneTake,
   onBeginEdit,
   fitRequest = 0,
   settings = defaultPreview,
@@ -86,7 +88,10 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const preview = evaluateStageAnimation(stage, previewAnimation, previewFrame);
+  const preview =
+    sceneTake === undefined
+      ? evaluateStageAnimation(stage, previewAnimation, previewFrame)
+      : evaluateScene(stage, previewFrame, sceneTake);
   const [canDraw, setCanDraw] = useState(true);
   const onUnavailable = useCallback(() => setCanDraw(false), []);
   const openSource = useModelSource();
@@ -169,8 +174,11 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
       case 'stage': {
         return [];
       }
+      case 'windZone':
       case 'collision': {
-        const item = stage.scene.collision?.find((value) => value.id === target.id);
+        const item = (
+          target.kind === 'collision' ? stage.scene.collision : stage.scene.windZones
+        )?.find((value) => value.id === target.id);
         return item ? [[...item.from], [...item.to]] : [];
       }
       case 'model': {
@@ -204,7 +212,8 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
 
   /** World distance of one authored unit on each axis, for the values a drag edits. */
   const dragUnits = (target: StageSelection, handle: DragHandle): Vec2 => {
-    if (target.kind === 'stage' || target.kind === 'collision') return stageUnits(stage);
+    if (target.kind === 'stage' || target.kind === 'collision' || target.kind === 'windZone')
+      return stageUnits(stage);
     return target.kind === 'model' && handle === 'move' ? [1, -1] : [1, 1];
   };
 
@@ -244,8 +253,11 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
         }
         break;
       }
+      case 'windZone':
       case 'collision': {
-        const item = stage.scene.collision?.find((value) => value.id === target.id);
+        const item = (
+          target.kind === 'collision' ? stage.scene.collision : stage.scene.windZones
+        )?.find((value) => value.id === target.id);
         if (item && positions.length === 2) {
           if (handle !== 'collision-to') {
             item.from = [
@@ -589,6 +601,64 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
                   }
                 />
               )}
+            </g>
+          );
+        })}
+        {(stage.scene.windZones ?? []).map(({ id, from, to, wind }) => {
+          const target = { kind: 'windZone' as const, id };
+          const active = selected(selection, target.kind, id);
+          const a = at(from),
+            b = at(to);
+          const [sx, sy] = stageUnits(stage);
+          const angle =
+            (Math.atan2(wind[1] * Math.sign(sy), wind[0] * Math.sign(sx)) * 180) / Math.PI;
+          const color = active ? 'var(--accent-warm)' : '#67d8dc';
+          return (
+            <g
+              key={id}
+              data-wind-zone={id}
+              stroke={color}
+              fill={color}
+              onPointerDown={(event) => beginObjectDrag(event, target)}
+            >
+              <title>{id + ' · wind ' + wind.join(', ')}</title>
+              <rect
+                x={Math.min(a.x, b.x)}
+                y={Math.min(a.y, b.y)}
+                width={Math.abs(a.x - b.x)}
+                height={Math.abs(a.y - b.y)}
+                fillOpacity={active ? 0.18 : 0.06}
+                strokeWidth={active ? 2 : 1}
+                strokeDasharray="5 4"
+              />
+              {Math.hypot(...wind) > 0 && (
+                <path
+                  transform={
+                    'translate(' +
+                    (a.x + b.x) / 2 +
+                    ' ' +
+                    (a.y + b.y) / 2 +
+                    ') rotate(' +
+                    angle +
+                    ')'
+                  }
+                  d="M -12 0 H 12 M 5 -6 L 12 0 L 5 6"
+                  strokeWidth="2"
+                  fill="none"
+                />
+              )}
+              {[a, b].map((corner, i) => (
+                <circle
+                  key={i}
+                  cx={corner.x}
+                  cy={corner.y}
+                  r={active ? 6 : 3}
+                  className="stageResizeHandle"
+                  onPointerDown={(event) =>
+                    beginObjectDrag(event, target, i ? 'collision-to' : 'collision-from')
+                  }
+                />
+              ))}
             </g>
           );
         })}

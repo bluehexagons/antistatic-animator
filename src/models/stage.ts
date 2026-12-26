@@ -97,3 +97,55 @@ export const stageLighting = (
     points,
   };
 };
+
+/** Use the original mesh slot for lookup, even when the stage replaces its material. */
+export function materialIssues(stage: StageDocument, lookup: PartLookup, surface: SurfaceLookup) {
+  const issues: { path: string; message: string }[] = [];
+  for (const model of stage.scene.models ?? []) {
+    const part = lookup(model);
+    const path = '/scene/models/' + model.id;
+    if (!part) {
+      if (model.name) issues.push({ path, message: 'Missing model ' + model.name });
+      continue;
+    }
+    const slots = new Set(part.slices.map((s) => s.material ?? 'PrimitiveDefault'));
+    const required = new Set([
+      ...Object.keys(model.materialSlots ?? {}),
+      ...Object.keys(model.paletteSlots ?? {}),
+    ]);
+    for (const light of stage.scene.effects?.pointLights ?? []) {
+      const link = light.emissionSource;
+      if (link && link.model.trim() === model.id.trim()) required.add(link.materialSlot.trim());
+    }
+    for (const animation of stage.scene.animations ?? [])
+      for (const { target } of animation.tracks)
+        if (target.kind === 'material' && target.id.trim() === model.id.trim())
+          required.add(target.materialSlot.trim());
+    for (const slot of required)
+      if (!slots.has(slot)) issues.push({ path, message: 'Unknown source material slot ' + slot });
+    const checked = new Set<string>();
+    const finishes = stageSurfaces(model, part.slices, surface, stage.scene.palettes);
+    for (const [i, slice] of part.slices.entries()) {
+      const slot = slice.material ?? 'PrimitiveDefault';
+      if (checked.has(slot)) continue;
+      checked.add(slot);
+      const replacement = model.materialSlots?.[slot] ?? model.material;
+      const result = finishes[i];
+      if (replacement && !surface(replacement.file, replacement.name))
+        issues.push({
+          path,
+          message: slot + ' uses missing material ' + replacement.name + ' in ' + replacement.file,
+        });
+      else if (result.procedural && result.opacity < 1)
+        issues.push({
+          path,
+          message:
+            slot +
+            ' uses procedural surface ' +
+            result.procedural +
+            '. Keep opacity and color alpha at 1 or choose a different material.',
+        });
+    }
+  }
+  return issues;
+}

@@ -104,7 +104,8 @@ The viewport can move the local offset of static models with known bounds.
   game. The browser reads a prepared preview file in that copy. The importer
   captures NPC meshes in place and records the game's generated item moves.
   Held items use the selected fighter's grip point and the item's model grip.
-- Audio fields can be edited but audio assets are not discovered or played.
+- Electron can audition the first local variant of gameplay sound effects.
+  Only the game mixes the full set of cues and conditional hit sounds.
 - Runtime handler functions are evaluated by the game. The editor suggests the
   names already used in each handler field of the open animation file and
   accepts new names as text.
@@ -112,13 +113,13 @@ The viewport can move the local offset of static models with known bounds.
   with actual stage geometry, movement, grabs and callbacks.
 - Live stage previews update visuals only. Collision, hazards and wind need a
   game restart; see [live updates](live-updates.md).
-- Stage `autoplay`, `randomStart`, and some runtime lighting/material transforms
-  are preserved but not fully simulated. The preview does not move the mirrored
-  copy of an animated segment on a symmetric stage.
-- The game rejects a translucent slot when the imported mesh gives it a
-  `procedural_surface`. The editor leaves that compatibility check to the game.
-- Stage wind zones remain JSON-authored and preserved; dedicated inspector and
-  viewport controls remain future work.
+- Scene playback samples autoplay tracks together and uses a repeatable
+  editor take for random starts. Use Playtest for the actual random stream.
+  Symmetric copies remain static until you generate explicit tracks with
+  **Mirror motion**. Rotation tracks still require explicit, unscaled geometry.
+- Material checks depend on the selected project's mesh and MTL files.
+  Standalone JSON uploads can only validate schema and authored references.
+  The game's stage validator covers the full asset pipeline.
 - JSONC saves preserve untouched document structure. Adding, removing, or
   reordering array entries can still rewrite comments inside that array;
   character saves can rewrite comments inside a changed animation.

@@ -51,3 +51,15 @@ describe('Training evidence', () => {
     ).toThrow();
   });
 });
+
+it('rejects malformed setups and compares stage movement and hazards', () => {
+  for (const setup of [{ floor: -1 }, { face: 0 }, { x: Infinity }, { move: 3 }, { watch: true }])
+    expect(() =>
+      validateScenario({ ...scenario, setup: { ...scenario.setup, ...setup } } as typeof scenario)
+    ).toThrow();
+  const moved = structuredClone(run);
+  moved.samples[0].platforms = [
+    { index: 3, x: 1, y: 0, x2: 10, y2: 5, top: true, hazardous: true },
+  ];
+  expect(differences(run, moved)).toEqual([{ frame: 1, changes: ['platforms'] }]);
+});

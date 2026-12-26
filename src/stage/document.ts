@@ -192,7 +192,7 @@ const semanticIssues = (stage: StageDocument): StageIssue[] => {
     if (!model) {
       issues.push({ path: `${path}/model`, message: `unknown model "${source.model}"` });
     } else {
-      // Imported mesh slot inventories live in assets, which the editor does not load.
+      // Asset validation checks imported mesh slot inventories after loading.
       checkMaterialSlot(source.materialSlot.trim(), !!model.primitive, `${path}/materialSlot`);
     }
   }
@@ -408,6 +408,11 @@ export const stageSceneItems = (stage: StageDocument): StageSceneItem[] => [
     label: item.id,
     badge: 'collision',
   })),
+  ...(stage.scene.windZones ?? []).map(({ id }) => ({
+    selection: { kind: 'windZone' as const, id },
+    label: id,
+    badge: 'wind',
+  })),
   ...(stage.scene.effects?.pointLights ?? []).map((item) => ({
     selection: { kind: 'pointLight' as const, id: item.id },
     label: item.id,
@@ -458,6 +463,12 @@ export const addStageSceneItem = (
       };
       collision.push(item);
       return { kind, id: item.id };
+    }
+    case 'windZone': {
+      const zones = (stage.scene.windZones ??= []);
+      const id = idFor('wind', zones);
+      zones.push({ id, from: [-60, -100], to: [60, -20], wind: [1, 0] });
+      return { kind, id };
     }
     case 'pointLight': {
       const lights = (ensureEffects(stage).pointLights ??= []);
@@ -557,6 +568,8 @@ export const removeStageSceneItem = (stage: StageDocument, selection: StageSelec
       );
       return true;
     }
+    case 'windZone':
+      return remove(stage.scene.windZones);
     case 'pointLight':
       return remove(stage.scene.effects?.pointLights);
     case 'fogVolume':
@@ -621,6 +634,9 @@ export const renameStageSceneItem = (
             track.target.id = nextId;
         }
       }
+      break;
+    case 'windZone':
+      rename(stage.scene.windZones);
       break;
     case 'pointLight':
       rename(stage.scene.effects?.pointLights);

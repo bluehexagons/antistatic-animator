@@ -25,6 +25,7 @@ export type LoopMode = 'once' | 'loop' | 'ping-pong';
 const newKeyframe = (): Keyframe => ({ duration: 1 });
 
 export interface TimelineProps {
+  onCue?: (cue: unknown) => void;
   character: EntityData;
   animation: Animation;
   /** The animation as last loaded or saved, to mark unsaved keyframes. */
@@ -41,6 +42,7 @@ export interface TimelineProps {
 }
 
 export const Timeline: React.FC<TimelineProps> = ({
+  onCue,
   character,
   animation,
   savedAnimation,
@@ -97,6 +99,12 @@ export const Timeline: React.FC<TimelineProps> = ({
   }, [keyframe]);
 
   useEffect(() => {
+    if (!playing || !onCue || tickRef.current !== 0 || keyframeRef.current > lastPlayableKeyframe)
+      return;
+    if (keyframeRef.current === 0) onCue(animation.audio);
+    onCue(animation.keyframes[keyframeRef.current]?.audio);
+  }, [playing, onCue, animation.keyframes, lastPlayableKeyframe]);
+  useEffect(() => {
     if (!playing || animation.keyframes.length < 2) return;
     let raf = 0;
     let last = performance.now();
@@ -108,10 +116,13 @@ export const Timeline: React.FC<TimelineProps> = ({
       let kf = keyframeRef.current;
       let safe = 0;
       while (animation.keyframes[kf] && safe++ < 256) {
+        const previous = kf;
         if (kf > lastPlayableKeyframe) {
           if (loopMode === 'loop') {
             kf = 0;
             nt = 0;
+            onCue?.(animation.audio);
+            onCue?.(animation.keyframes[0]?.audio);
           } else if (loopMode === 'ping-pong' && lastPlayableKeyframe > 0) {
             dirRef.current = -1;
             kf = lastPlayableKeyframe;
@@ -162,6 +173,10 @@ export const Timeline: React.FC<TimelineProps> = ({
             nt += animation.keyframes[kf].duration ?? 1;
           }
         }
+        if (onCue && dirRef.current > 0 && (previous !== kf || loopMode === 'loop') && safe <= 8) {
+          if (kf === 0) onCue(animation.audio);
+          onCue(animation.keyframes[kf]?.audio);
+        }
       }
       tickRef.current = nt;
       if (kf !== keyframeRef.current) {
@@ -174,6 +189,7 @@ export const Timeline: React.FC<TimelineProps> = ({
     raf = requestAnimationFrame(tickStep);
     return () => cancelAnimationFrame(raf);
   }, [
+    onCue,
     playing,
     animation.keyframes,
     lastPlayableKeyframe,

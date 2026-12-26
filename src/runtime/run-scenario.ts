@@ -50,6 +50,16 @@ export async function runScenario(
       const sample = (await request('animator')).result as Sample;
       if (sample.truncated || (i > 1 && sample.frame !== run.samples[i - 2].frame + 1))
         throw new Error('Incomplete sample at frame ' + i);
+      if (scenario.geometry) {
+        const current = (await request('inspect-world')).result as {
+          stage: { elements: Sample['platforms']; elementsTruncated: boolean };
+          frame: number;
+        };
+        if (current.frame !== sample.frame || !current.stage?.elements)
+          throw new Error('Missing stage sample at frame ' + i);
+        sample.platforms = current.stage.elements;
+        sample.platformsTruncated = current.stage.elementsTruncated;
+      }
       run.samples.push(sample);
       if (captures.includes(i)) {
         const name = 'shot-' + i + '.png';

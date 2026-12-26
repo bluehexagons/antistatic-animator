@@ -56,5 +56,5 @@ export function batch(files: Map<string, string>, operations: unknown) {
     summary.push({ file, edits });
   }
   const changes = new Map([...proposed].filter(([file, text]) => files.get(file) !== text));
-  return { changes, summary, problems: readProject(proposed).problems };
+  return { changes, summary, project: readProject(proposed) };
 }

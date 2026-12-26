@@ -17,6 +17,7 @@ export interface Scenario {
     x?: number;
     floor?: number;
   };
+  geometry?: boolean;
   captures?: number[];
   expect?: { damage?: number; firstHit?: number | null; active?: number[]; spawned?: string[] };
 }
@@ -39,6 +40,16 @@ export interface Sample {
     heldItem: string | null;
     pose: number[][];
   }[];
+  platforms?: {
+    index: number;
+    x: number;
+    y: number;
+    x2: number;
+    y2: number;
+    top: boolean;
+    hazardous: boolean;
+  }[];
+  platformsTruncated?: boolean;
   hits: {
     owner: number;
     x: number;
@@ -62,6 +73,39 @@ export function validateScenario(s: Scenario) {
     )
   )
     throw new Error('Choose a fighter, opponent, stage and entity');
+  if (s.geometry !== undefined && typeof s.geometry !== 'boolean')
+    throw new Error('Expected a geometry toggle');
+  const bounds = {
+    floor: [0, 4095],
+    x: [-10000, 10000],
+    height: [0, 1000],
+    speed: [-100, 100],
+    distance: [-1000, 1000],
+    damage: [0, 1000],
+  };
+  for (const [key, v] of Object.entries(s.setup)) {
+    if (v === undefined) continue;
+    if (Object.hasOwn(bounds, key)) {
+      const [lo, hi] = bounds[key as keyof typeof bounds];
+      if (
+        typeof v === 'number' &&
+        Number.isFinite(v) &&
+        v >= lo &&
+        v <= hi &&
+        (key !== 'floor' || Number.isInteger(v))
+      )
+        continue;
+    } else if (
+      ['entity', 'move', 'equip'].includes(key) &&
+      typeof v === 'string' &&
+      v.trim() &&
+      v.length <= 128
+    )
+      continue;
+    else if (key === 'face' && (v === 1 || v === -1)) continue;
+    else if (key === 'hold' && typeof v === 'boolean') continue;
+    throw new Error('Invalid setup field ' + key);
+  }
   if (!Number.isInteger(s.frames) || s.frames < 1 || s.frames > 300)
     throw new Error('Choose 1–300 frames');
   const validFrame = (n: number) => Number.isInteger(n) && n >= 1 && n <= s.frames;
@@ -78,9 +122,30 @@ export function validateScenario(s: Scenario) {
       Object.keys(s.expect).some((k) => !['damage', 'firstHit', 'active', 'spawned'].includes(k)))
   )
     throw new Error('Expected damage, firstHit, active or spawned assertions');
+  if (s.expect) {
+    const { damage, firstHit, active, spawned } = s.expect;
+    if (
+      (damage !== undefined && !Number.isFinite(damage)) ||
+      (firstHit != null && !validFrame(firstHit)) ||
+      (active !== undefined && (!Array.isArray(active) || !active.every(validFrame))) ||
+      (spawned !== undefined &&
+        (!Array.isArray(spawned) || !spawned.every((n) => typeof n === 'string')))
+    )
+      throw new Error('Invalid assertion values or frame outside the run');
+  }
   if (
     Object.keys(s).some(
-      (k) => !['fighter', 'opponent', 'stage', 'frames', 'setup', 'captures', 'expect'].includes(k)
+      (k) =>
+        ![
+          'fighter',
+          'opponent',
+          'stage',
+          'frames',
+          'setup',
+          'geometry',
+          'captures',
+          'expect',
+        ].includes(k)
     )
   )
     throw new Error('Unknown scenario field');
@@ -113,7 +178,7 @@ export function differences(a: Run, b: Run) {
   if (a.samples.length !== b.samples.length) throw new Error('Compare runs of equal length');
   return a.samples.flatMap((sample, i) => {
     const other = b.samples[i];
-    const changes = (['entities', 'hits'] as const).filter(
+    const changes = (['entities', 'hits', 'platforms', 'platformsTruncated'] as const).filter(
       (key) => JSON.stringify(sample[key]) !== JSON.stringify(other[key])
     );
     return changes.length ? [{ frame: i + 1, changes }] : [];

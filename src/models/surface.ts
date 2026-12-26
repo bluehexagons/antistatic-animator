@@ -10,6 +10,7 @@ import type { ModelSlice } from './obj';
 export type Rgb = readonly [number, number, number];
 
 export interface Surface {
+  procedural?: string;
   color: Rgb;
   opacity: number;
   metallic: number;
@@ -62,7 +63,8 @@ export const applyFinish = (surface: Surface, data: unknown): Surface => {
   for (const [name, [low, high]] of Object.entries(ranges)) {
     const value = fields[name];
     if (typeof value === 'number' && Number.isFinite(value)) {
-      out[name as keyof typeof ranges] = Math.min(high, Math.max(low, value));
+      out[name as keyof typeof ranges] =
+        Math.min(high, Math.max(low, value)) * (name === 'opacity' ? surface.opacity : 1);
     }
   }
   if (typeof fields.unlit === 'boolean') out.unlit = fields.unlit;
@@ -89,6 +91,9 @@ export const parseMtl = (text: string): Map<string, Surface> => {
         // Values the game starts from where a file says nothing.
         surface = { ...plainSurface, color: [0, 0, 0], roughness: 1 };
         roughnessGiven = false;
+        break;
+      case 'procedural_surface':
+        surface = { ...surface, procedural: words[1] };
         break;
       case 'Kd':
         surface = { ...surface, color };

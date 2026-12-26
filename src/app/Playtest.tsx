@@ -40,6 +40,19 @@ function Trace({ run, index, paths }: { run: Run; index: number; paths: boolean 
       aria-label="Runtime poses and hit trails"
       viewBox={[x, y - 28, w, h + 28].join(' ')}
     >
+      {sample.platforms?.map((p) => (
+        <line
+          key={p.index}
+          x1={p.x}
+          y1={p.y}
+          x2={p.x2}
+          y2={p.y2}
+          stroke={p.hazardous ? 'var(--hit)' : 'var(--fg-mute)'}
+          strokeWidth={p.top ? 1.4 : 0.7}
+        >
+          <title>{'#' + p.index + (p.hazardous ? ' · hazard' : '')}</title>
+        </line>
+      ))}
       {paths &&
         [0, 1].map((p) => (
           <polyline
@@ -129,6 +142,21 @@ function Result({ run, baseline }: { run: Run; baseline: Run | null }) {
           )}
         </p>
       )}
+      {baseline &&
+        Object.keys(run.images).some(
+          (f) => baseline.images[+f] && baseline.images[+f] !== run.images[+f]
+        ) && (
+          <div className="gamePanelActions">
+            Changed captures{' '}
+            {Object.keys(run.images)
+              .filter((f) => baseline.images[+f] && baseline.images[+f] !== run.images[+f])
+              .map((f) => (
+                <button key={f} className="btn" onClick={() => setFrame(+f)}>
+                  {f}
+                </button>
+              ))}
+          </div>
+        )}
       <div className="traces">
         {baseline && baseline.samples[n - 1] && (
           <Trace run={baseline} index={n - 1} paths={paths} />
@@ -165,11 +193,27 @@ function Result({ run, baseline }: { run: Run; baseline: Run | null }) {
           <input type="checkbox" checked={paths} onChange={() => setPaths(!paths)} /> Paths
         </label>
       </div>
+      {current.platforms && (
+        <details>
+          <summary>
+            Collision · {current.platforms.length} segments
+            {current.platformsTruncated ? ' (truncated)' : ''}
+          </summary>
+          <div className="testReadout">
+            {current.platforms.map((p) => (
+              <div key={p.index}>
+                #{p.index} {p.top ? 'floor' : ''} {p.hazardous ? 'hazard' : ''} · ({p.x.toFixed(1)},{' '}
+                {p.y.toFixed(1)}) → ({p.x2.toFixed(1)}, {p.y2.toFixed(1)})
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
       <div className="testReadout">
         {current.entities.map((e, i) => (
           <div key={i}>
-            {e.name} / {e.move} · ({e.x.toFixed(1)}, {e.y.toFixed(1)}) · Δ ({e.dx.toFixed(1)},{' '}
-            {e.dy.toFixed(1)})
+            {e.name} / {e.move} · {Number(e.damage.toFixed(2))}% · ({e.x.toFixed(1)},{' '}
+            {e.y.toFixed(1)}) · Δ ({e.dx.toFixed(1)}, {e.dy.toFixed(1)})
           </div>
         ))}
       </div>
@@ -210,6 +254,7 @@ export function Playtest({
     fighter,
     opponent: fighter === 'Carbon' ? 'Silicon' : 'Carbon',
     stage: stage || 'Plane',
+    geometry: !!stage,
     frames: Math.min(300, Math.max(1, frames || 30)),
     setup: {
       entity: body?.name ?? fighter,
@@ -295,6 +340,23 @@ export function Playtest({
               onChange={(e) => setScenario({ ...scenario, stage: e.target.value })}
             />
           </label>
+          {(stage || !body || kindOf(body) !== 'fighter') && (
+            <label>
+              Fighter
+              <select
+                value={scenario.fighter}
+                onChange={(e) =>
+                  setScenario({
+                    ...scenario,
+                    fighter: e.target.value,
+                    setup: stage ? { ...setup, entity: e.target.value } : setup,
+                  })
+                }
+              >
+                {list('fighter')}
+              </select>
+            </label>
+          )}
           <label>
             Opponent
             <select
@@ -341,6 +403,31 @@ export function Playtest({
               />
             </label>
           ))}
+          {run?.scenario.stage === scenario.stage && run.samples[0]?.platforms && (
+            <label>
+              Start on segment
+              <select
+                aria-label="Start on segment"
+                value={setup.floor ?? ''}
+                onChange={(e) =>
+                  change({
+                    x: undefined,
+                    floor: e.target.value === '' ? undefined : Number(e.target.value),
+                  })
+                }
+              >
+                <option value="">Longest floor</option>
+                {run.samples[0].platforms
+                  .filter((p) => p.top && p.x2 > p.x)
+                  .map((p) => (
+                    <option key={p.index} value={p.index}>
+                      #{p.index} {p.hazardous ? 'hazard ' : ''}· X {p.x.toFixed(0)}…
+                      {p.x2.toFixed(0)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           <label>
             Equip
             <select
@@ -358,6 +445,26 @@ export function Playtest({
               value={capture}
               onChange={(e) => setCapture(e.target.value)}
             />
+          </label>
+        </div>
+        <div className="gamePanelActions">
+          <button
+            className="btn"
+            onClick={() =>
+              setCapture(
+                [...new Set([1, Math.ceil(scenario.frames / 2), scenario.frames])].join(',')
+              )
+            }
+          >
+            Capture start, middle and end
+          </button>
+          <label>
+            <input
+              type="checkbox"
+              checked={scenario.geometry ?? false}
+              onChange={(e) => setScenario({ ...scenario, geometry: e.target.checked })}
+            />{' '}
+            Show collision
           </label>
         </div>
         <label>

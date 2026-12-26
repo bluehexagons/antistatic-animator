@@ -28,7 +28,7 @@ try {
           'scenario FILE',
           'assert FILE',
           'capture FILE --out NEW_DIRECTORY',
-          'compare FILE --against OTHER_GAME',
+          'compare FILE --against OTHER_GAME [--out NEW_DIRECTORY]',
         ],
         flags: ['--game PATH', '--no-compile'],
         note: 'Runs code in the selected checkout. Use - to read scenario JSON on stdin.',
@@ -40,13 +40,13 @@ try {
       !file ||
       extra ||
       (command === 'compare') !== !!values.against ||
-      (command === 'capture') !== !!values.out
+      (command !== 'compare' && (command === 'capture') !== !!values.out)
     )
       throw new Error('Invalid arguments. See play help');
     const scenario = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8'));
     if (command === 'assert' && !Object.keys(scenario.expect ?? {}).length)
       throw new Error('Provide at least one expectation');
-    if (command === 'capture' && !scenario.captures?.length)
+    if (values.out && !scenario.captures?.length)
       scenario.captures = [...new Set([1, Math.ceil(scenario.frames / 2), scenario.frames])];
     vite = await createServer({
       root,
@@ -64,25 +64,38 @@ try {
     const result = await run(values.game ?? '../antistatic');
     const failures = assertions(result);
     const report = { ok: !failures.length, metrics: metrics(result), failures };
-    if (command === 'compare') {
-      const baseline = await run(values.against);
+    const baseline = command === 'compare' ? await run(values.against) : null;
+    if (baseline) {
+      report.changedCaptures = Object.keys(result.images)
+        .filter((frame) => result.images[frame] !== baseline.images[frame])
+        .map(Number);
       report.baseline = metrics(baseline);
       report.differences = differences(baseline, result);
     } else if (command === 'scenario') report.samples = result.samples;
-    else if (command === 'capture') {
+    if (values.out) {
       const out = resolve(values.out);
       mkdirSync(out);
-      const images = Object.entries(result.images);
-      const tiles = images.map(([frame, data], i) => {
-        writeFileSync(join(out, frame + '.png'), Buffer.from(data.split(',')[1], 'base64'));
+      const columns = baseline ? 2 : 3;
+      const images = Object.entries(result.images).flatMap(([frame, data]) =>
+        baseline
+          ? [
+              { frame, data: baseline.images[frame], label: 'Before', name: 'before-' + frame },
+              { frame, data, label: 'Current', name: 'current-' + frame },
+            ]
+          : [{ frame, data, label: 'Frame', name: frame }]
+      );
+      const tiles = images.map(({ frame, data, label, name }, i) => {
+        writeFileSync(join(out, name + '.png'), Buffer.from(data.split(',')[1], 'base64'));
         return (
           '<g transform="translate(' +
-          (i % 3) * 480 +
+          (i % columns) * 480 +
           ' ' +
-          Math.floor(i / 3) * 300 +
+          Math.floor(i / columns) * 300 +
           ')"><image width="480" height="270" href="' +
           data +
-          '"/><text x="8" y="292" fill="white">Frame ' +
+          '"/><text x="8" y="292" fill="white">' +
+          label +
+          ' ' +
           frame +
           '</text></g>'
         );
@@ -90,16 +103,21 @@ try {
       writeFileSync(
         join(out, 'sheet.svg'),
         '<svg xmlns="http://www.w3.org/2000/svg" width="' +
-          Math.min(3, images.length) * 480 +
+          Math.min(columns, images.length) * 480 +
           '" height="' +
-          Math.ceil(images.length / 3) * 300 +
+          Math.ceil(images.length / columns) * 300 +
           '"><rect width="100%" height="100%" fill="#171412"/>' +
           tiles.join('') +
           '</svg>'
       );
       writeFileSync(
         join(out, 'run.json'),
-        JSON.stringify({ ...report, scenario, samples: result.samples })
+        JSON.stringify({
+          ...report,
+          scenario,
+          samples: result.samples,
+          baselineSamples: baseline?.samples,
+        })
       );
       report.directory = out;
     }

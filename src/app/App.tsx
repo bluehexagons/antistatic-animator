@@ -64,6 +64,9 @@ import { EntityPreview } from './EntityPreview';
 import { defaultPreview } from './preview';
 import { StageSceneViewer } from './StageSceneViewer';
 import { StageInspector } from './StageInspector';
+import { checkStageAssets } from '../models/source';
+import type { StageIssue } from '../stage/document';
+import { SoundPreview, useSoundPreview } from './SoundPreview';
 import { StageTimeline } from './StageTimeline';
 import { SourcePicker } from './SourcePicker';
 import type { GameSource } from '../runtime/game-source';
@@ -179,6 +182,7 @@ const Shell: React.FC = () => {
   const [playing, setPlaying] = useState(false);
   const [tick, setTick] = useState(0);
   const [loopMode, setLoopMode] = useState<LoopMode>('loop');
+  const [sceneTake, setSceneTake] = useState<number>();
   const [stageFrame, setStageFrame] = useState(0);
   const [stagePlaying, setStagePlaying] = useState(false);
   const [stageFitRequest, setStageFitRequest] = useState(0);
@@ -191,6 +195,7 @@ const Shell: React.FC = () => {
 
   const gameAvailable = detectCapabilities().hasElectron;
   const gameRoot = library.kind === 'electron' && library.ready ? library.label : '';
+  const sound = useSoundPreview(gameRoot, state.animation);
   const [ground, setGround] = useState<Overlay | null>(null);
   const overlay =
     ground && ground.animation === state.animation && ground.body === state.character
@@ -600,9 +605,21 @@ const Shell: React.FC = () => {
     () => (state.stage ? stageSceneItems(state.stage) : []),
     [state.stage]
   );
+  const [assetIssues, setAssetIssues] = useState<StageIssue[]>([]);
+  useEffect(() => {
+    let active = true;
+    setAssetIssues([]);
+    if (modelSource && state.stage)
+      void checkStageAssets(modelSource, state.stage).then((issues) => {
+        if (active) setAssetIssues(issues);
+      });
+    return () => {
+      active = false;
+    };
+  }, [state.stage, modelSource]);
   const stageIssues = useMemo(
-    () => (state.stage ? validateStageDocument(state.stage) : []),
-    [state.stage]
+    () => (state.stage ? [...validateStageDocument(state.stage), ...assetIssues] : []),
+    [state.stage, assetIssues]
   );
   const selectedStageAnimation = useMemo(
     () =>
@@ -615,6 +632,7 @@ const Shell: React.FC = () => {
   );
 
   useEffect(() => {
+    setSceneTake(undefined);
     setStageFrame(0);
     setStagePlaying(false);
   }, [state.stageFile, selectedStageAnimation?.id]);
@@ -700,6 +718,9 @@ const Shell: React.FC = () => {
         const saveMoves = movesChanged || via === 'tools' || (clean && mode === 'character');
         if (saveStage && state.stageFile && documents.stage) {
           const issues = validateStageDocument(documents.stage);
+          if (!issues.length && modelSource)
+            issues.push(...(await checkStageAssets(modelSource, documents.stage)));
+          if (!stillOpen()) return;
           if (issues.length)
             throw new InvalidEdit(
               `Stage has ${issues.length} schema or reference issue${issues.length === 1 ? '' : 's'}`
@@ -752,6 +773,7 @@ const Shell: React.FC = () => {
     },
     [
       bodies,
+      modelSource,
       checkpoint,
       gameRoot,
       gamePath,
@@ -1414,6 +1436,16 @@ const Shell: React.FC = () => {
               />
               3D preview
             </label>
+            {mode === 'character' && !entityPreview && sound.names.length > 0 && (
+              <label title={sound.error || 'Play local sound effects on move and keyframe entry'}>
+                <input
+                  type="checkbox"
+                  checked={sound.enabled}
+                  onChange={(e) => sound.toggle(e.target.checked)}
+                />{' '}
+                Sound
+              </label>
+            )}
             {mode === 'character' && assets.length > 0 && (
               <label>
                 Preview
@@ -1540,8 +1572,10 @@ const Shell: React.FC = () => {
               onChange={onStageChange}
               showGrid={showGrid}
               previewAnimation={selectedStageAnimation}
+              sceneTake={sceneTake}
               previewFrame={stageFrame}
               onBeginEdit={() => {
+                setSceneTake(undefined);
                 setStageFrame(0);
                 setStagePlaying(false);
               }}
@@ -1652,6 +1686,18 @@ const Shell: React.FC = () => {
           ) : (
             <ErrorBoundary label="Inspector">
               <Inspector
+                audio={
+                  gameRoot && sound.names.length > 0 ? (
+                    <SoundPreview
+                      key={state.animationName + ':' + state.keyframe}
+                      sound={sound}
+                      animation={state.animation}
+                      index={state.keyframe}
+                      changed={onAnimationChange}
+                    />
+                  ) : undefined
+                }
+                cues={sound.names}
                 links={<Links select={jumpTo} />}
                 ground={
                   gameRoot ? (
@@ -1704,6 +1750,8 @@ const Shell: React.FC = () => {
           <StageTimeline
             stage={state.stage!}
             selection={state.stageSelection}
+            sceneTake={sceneTake}
+            onSceneTake={setSceneTake}
             frame={stageFrame}
             playing={stagePlaying}
             onFrameChange={setStageFrame}
@@ -1714,6 +1762,7 @@ const Shell: React.FC = () => {
       ) : mode === 'character' && hasAnimation && state.character && state.animation ? (
         <ErrorBoundary label="Timeline">
           <Timeline
+            onCue={sound.play}
             character={state.character}
             animation={state.animation}
             savedAnimation={savedAnimation}

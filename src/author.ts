@@ -1,4 +1,5 @@
 /** Data-only entry point for local authoring scripts and agents. */
+import { auditStages } from './stage-audit';
 import { analyze } from './animator/operations/analysis';
 import { audit } from './audit';
 import { batch } from './batch';
@@ -72,6 +73,8 @@ const help = {
     'Frames start at 1. JSON paths and keyframe indices start at 0.',
     'PATCH is a JSON Patch array (test, add, replace, remove) or - for stdin.',
     'Edits are dry runs unless --write is present. Clone makes an unregistered file pair.',
+    'Register previews changes to game TypeScript. Use the original registered template.',
+    'Batch accepts [{target,field,patch}, ...] or - for stdin. Stage targets use stages/NAME.',
   ],
 };
 
@@ -223,6 +226,12 @@ export async function author(args: string[], cwd: string) {
     if (written) commit(paths, files, changes, read);
     return { ok, revision: current, written, changes: [...changes.keys()], summary, problems };
   };
+  if (command === 'check')
+    await auditStages(
+      root,
+      project,
+      target ? [target, target + '.json', target + '.jsonc'] : undefined
+    );
   if (command === 'audit') {
     const selected = target ? pairs.filter((p) => p.body.name === target) : pairs;
     if (!selected.length) throw new Error('Unknown entity');
@@ -231,7 +240,9 @@ export async function author(args: string[], cwd: string) {
   }
   if (command === 'batch') {
     const plan = batch(files, JSON.parse(target === '-' ? readFileSync(0, 'utf8') : target));
-    return guarded(plan.changes, plan.summary, plan.problems);
+    const proposed = plan.project;
+    await auditStages(root, proposed, [...plan.changes.keys()]);
+    return guarded(plan.changes, plan.summary, proposed.problems);
   }
   if (command === 'list') {
     const entries = [
@@ -383,7 +394,9 @@ export async function author(args: string[], cwd: string) {
   }
   const proposed = new Map([...files, ...changes]);
   const relevant = [...new Set([...read, ...changes.keys()])];
-  const issues = readProject(proposed).problems.filter((p) => relevant.includes(p.file));
+  const updated = readProject(proposed);
+  if (stage) await auditStages(root, updated, [stage]);
+  const issues = updated.problems.filter((p) => relevant.includes(p.file));
   const ok = !issues.some(fails);
   const written = Boolean(ok && values.write && changes.size);
   if (written) commit(paths, files, changes, read);

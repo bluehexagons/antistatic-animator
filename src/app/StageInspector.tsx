@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { NumberInput } from './NumberInput';
 import { PropertiesEditor, type Obj } from './PropertiesEditor';
 import type {
+  StageWindZone,
   StageCollision,
   StageCollisionFlag,
   StageDocument,
@@ -288,6 +289,8 @@ export const StageInspector: React.FC<StageInspectorProps> = ({
         return stage.scene.models?.find((item) => item.id === selection.id);
       case 'collision':
         return stage.scene.collision?.find((item) => item.id === selection.id);
+      case 'windZone':
+        return stage.scene.windZones?.find((item) => item.id === selection.id);
       case 'pointLight':
         return stage.scene.effects?.pointLights?.find((item) => item.id === selection.id);
       case 'fogVolume':
@@ -318,6 +321,7 @@ export const StageInspector: React.FC<StageInspectorProps> = ({
     !emissionSource && 'position' in selectedObject
       ? (selectedObject.position as Vec3 | undefined)
       : undefined;
+  const zone = selection.kind === 'windZone' ? (selectedObject as StageWindZone) : null;
   const collision = selection.kind === 'collision' ? (selectedObject as StageCollision) : null;
   const lighting = (stage.lighting ?? {}) as unknown as Obj;
   const collisionModel = (stage.scene.collisionModel ?? {}) as unknown as Obj;
@@ -455,6 +459,25 @@ export const StageInspector: React.FC<StageInspectorProps> = ({
                 )}
               </>
             )}
+            {zone && (
+              <>
+                {(['from', 'to', 'wind'] as const).map((key) => (
+                  <VectorEditor
+                    key={key}
+                    label={key}
+                    value={zone[key]}
+                    onChange={(value) => {
+                      zone[key] = value as Vec2;
+                      changed();
+                    }}
+                  />
+                ))}
+                <p className="stageHint">
+                  Corners use stage units. Wind uses world units with positive Y down. Negative
+                  stage scales flip direction.
+                </p>
+              </>
+            )}
             {collision && (
               <>
                 <VectorEditor
@@ -489,6 +512,7 @@ export const StageInspector: React.FC<StageInspectorProps> = ({
                 'from',
                 'to',
                 'flags',
+                ...(zone ? ['wind'] : []),
                 'tracks',
                 ...(selection.kind === 'model' ? ['material', 'materialSlots'] : []),
                 ...(selection.kind === 'pointLight'

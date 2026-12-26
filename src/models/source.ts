@@ -1,5 +1,7 @@
 /** Finds and loads models by name from the open project. */
 
+import type { StageDocument } from '../stage/types';
+import { materialIssues, stageAssets } from './stage';
 import { MODEL_MANIFEST, PREVIEW_DATA, type ModelFiles } from '../storage/types';
 import { parseObj, primitivePart, type ModelPart, type PrimitiveShape } from './obj';
 import { parsePreviewCatalog, type PreviewCatalog } from './entities';
@@ -124,4 +126,19 @@ export class ModelSource {
     }
     return pending;
   }
+}
+
+/** Await all referenced material files before deciding whether the stage can be saved. */
+export async function checkStageAssets(source: ModelSource, stage: StageDocument) {
+  const { names, libraries } = stageAssets(stage);
+  await Promise.all([
+    ...names.map((name) => source.load(name)),
+    ...libraries.map((file) => source.loadMaterials(file)),
+  ]);
+  return materialIssues(
+    stage,
+    ({ name, primitive }) =>
+      primitive ? source.primitive(primitive) : name ? (source.part(name) ?? undefined) : undefined,
+    source.surface
+  );
 }

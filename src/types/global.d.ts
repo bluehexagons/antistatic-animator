@@ -17,6 +17,8 @@ declare global {
     electronAPI: {
       listGameSources: () => Promise<GameSource[]>;
       resolveGameSource: (directory: string) => Promise<GameSource | null>;
+      soundCues: (root: string) => Promise<string[]>;
+      soundClip: (root: string, cue: string) => Promise<import('../runtime/sounds').Clip>;
       solveGround: (
         root: string,
         ground: import('../runtime/ground').GroundRequest

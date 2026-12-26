@@ -20,6 +20,15 @@ downloads the edited file. Upload that download again for the reopen check.
 
 ## Checklist
 
+- Add a wind zone. Drag each corner and move the whole zone. Verify that
+  negative scales flip the arrow. Save and reopen, then drop a fighter into
+  the zone with Playtest. Check the launch path before and after the edit.
+- Use **Scene playback** to scrub simultaneous autoplay tracks. Restart a
+  random take and check the same frame before shuffling. On a symmetric
+  fixture, mirror a position track and verify both explicit segments move.
+- Choose a procedural source slot and lower its color alpha. Verify that
+  the editor blocks the save, then restore opacity and check the result in
+  a rendered Training capture.
 - Open **Ruins** and use Reset Camera. Collision and spawn metadata should be
   framed instead of the large shell models, with no validation issues.
 - Save and reopen Ruins after an unrelated edit. Its rectangle lights and baked

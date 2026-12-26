@@ -68,6 +68,8 @@ const watch = (
 contextBridge.exposeInMainWorld('electronAPI', {
   listGameSources: () => ipcRenderer.invoke('list-game-sources'),
   resolveGameSource: (directory: string) => ipcRenderer.invoke('resolve-game-source', directory),
+  soundCues: (root: string) => ipcRenderer.invoke('sound-cues', root),
+  soundClip: (root: string, cue: string) => ipcRenderer.invoke('sound-clip', root, cue),
   solveGround: (root: string, ground: unknown) =>
     ipcRenderer.invoke('import-game-preview', root, ground),
   importGamePreview: (root: string) => ipcRenderer.invoke('import-game-preview', root),

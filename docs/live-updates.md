@@ -8,7 +8,9 @@ those files change.
 
 ## Setup
 
-1. Run Antistatic from a development checkout.
+1. Launch the source game from **Game tools** for reload status in Electron.
+   The notice reports the target, outcome, frame, reason and any cleared
+   Training slot. Independently launched games log to their own console.
 2. In Antistatic, enable **Settings → Tools → Live Reload**. This checks for
    character files changed while Live Reload was off.
 3. Open that Antistatic checkout as the animator's **Local** source.
@@ -52,8 +54,9 @@ running game's data directory.
   entity, including a body waiting for reuse. Save a fresh state after editing.
 - Stage preview runs only in offline Training with Live Reload enabled. It
   replaces visual models, emission animation and lighting; collision, hazards,
-  wind and gameplay state keep their loaded values. Restart the game to load
-  gameplay edits. Disabling Live Reload or leaving Training restores the loaded
+  wind and gameplay state keep their loaded values. Use
+  [Playtest](authoring.md#test-a-stage) for a fresh Training run after
+  gameplay edits, or restart the running game. Disabling Live Reload or leaving Training restores the loaded
   visuals. Malformed or oversized saves keep the last valid preview.
 
 ## Implementation

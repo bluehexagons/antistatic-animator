@@ -298,6 +298,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <option value="collision">collision</option>
               <option value="model">model</option>
+              <option value="windZone">wind zone</option>
               <option value="pointLight">point light</option>
               <option value="fogVolume">fog volume</option>
               <option value="particleEmitter">particle emitter</option>

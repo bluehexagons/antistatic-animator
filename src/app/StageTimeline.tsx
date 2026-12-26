@@ -17,9 +17,13 @@ import { isStageRotationTrack, isStageMaterialTrack } from '../stage/types';
 import { EMISSION_MAX, stageAuthoredEmission, stageMaterialSlots } from '../stage/emission';
 import { NumberInput } from './NumberInput';
 import { stagePointToWorld } from '../stage/view';
+import { mirrorMotion } from '../stage/mirror';
+import { sceneFrame } from '../stage/animation';
 import { tidy } from './keyboard';
 
 interface StageTimelineProps {
+  sceneTake?: number;
+  onSceneTake?: (take: number | undefined) => void;
   stage: StageDocument;
   selection: StageSelection;
   frame: number;
@@ -108,6 +112,8 @@ const KeyframeTime: React.FC<{ time: number; onCommit: (time: number) => boolean
 };
 
 export const StageTimeline: React.FC<StageTimelineProps> = ({
+  sceneTake,
+  onSceneTake,
   stage,
   selection,
   frame,
@@ -175,13 +181,23 @@ export const StageTimeline: React.FC<StageTimelineProps> = ({
   }, [animation?.id, animation?.speed]);
 
   useEffect(() => {
-    if (!animation || !playing) return;
+    if (!playing || (!animation && sceneTake === undefined)) return;
     let request = 0;
     let previousTime: number | undefined;
     const step = (time: number) => {
       if (previousTime === undefined) previousTime = time;
-      const elapsedFrames = ((time - previousTime) / 1000) * 60 * Math.abs(animation.speed ?? 1);
+      const elapsedFrames =
+        ((time - previousTime) / 1000) *
+        60 *
+        (sceneTake === undefined ? Math.abs(animation?.speed ?? 1) : 1);
       previousTime = time;
+      if (sceneTake !== undefined) {
+        frameRef.current += elapsedFrames;
+        onFrameChange(frameRef.current);
+        request = requestAnimationFrame(step);
+        return;
+      }
+      if (!animation) return;
       let next = frameRef.current + elapsedFrames * directionRef.current;
       if (directionRef.current > 0 && next >= lastFrame) {
         if (animation.pingPong && lastFrame > 0) {
@@ -208,11 +224,76 @@ export const StageTimeline: React.FC<StageTimelineProps> = ({
     };
     request = requestAnimationFrame(step);
     return () => cancelAnimationFrame(request);
-  }, [animation, duration, lastFrame, onFrameChange, onPlayingChange, playing]);
+  }, [animation, sceneTake, duration, lastFrame, onFrameChange, onPlayingChange, playing]);
 
+  const auto = stage.scene.animations?.filter((item) => item.autoplay) ?? [];
+  const toggleScene = () => {
+    onPlayingChange(false);
+    onFrameChange(0);
+    onSceneTake?.(sceneTake === undefined ? 1 : undefined);
+  };
+  const sceneButton =
+    auto.length && onSceneTake ? (
+      <button className="btn" onClick={toggleScene}>
+        Scene playback
+      </button>
+    ) : null;
+  if (sceneTake !== undefined) {
+    const duration = Math.max(
+      600,
+      ...auto.map((item) => (2 * stageAnimationDuration(item)) / Math.abs(item.speed || 1)),
+      Math.ceil(frame)
+    );
+    return (
+      <div className="timeline stageTimeline">
+        <div className="timelineHeader">
+          <button className="btn" onClick={toggleScene}>
+            Exit scene
+          </button>
+          <button className="btn" onClick={() => onPlayingChange(!playing)}>
+            {playing ? 'Pause' : 'Play'}
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              onFrameChange(0);
+              onPlayingChange(false);
+            }}
+          >
+            Restart
+          </button>
+          <input
+            className="stageScrubber"
+            type="range"
+            value={frame}
+            max={duration}
+            aria-label="Scene frame"
+            onChange={(e) => {
+              onPlayingChange(false);
+              onFrameChange(Number(e.target.value));
+            }}
+          />
+          <span>Frame {Math.floor(frame)}</span>
+          {auto.some((item) => item.randomStart) && (
+            <button className="btn" onClick={() => onSceneTake?.(sceneTake + 1)}>
+              Shuffle · take {sceneTake}
+            </button>
+          )}
+        </div>
+        <div className="stageKeyframes">
+          {auto.map((item) => (
+            <span key={item.id}>
+              {item.id} · {sceneFrame(item, frame, sceneTake).toFixed(1)}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
   if (!animation) {
     return (
       <div className="timeline stageTimelineEmpty">
+        {sceneButton}
         Select an animation in the scene list to edit its tracks and keyframes.
       </div>
     );
@@ -232,6 +313,7 @@ export const StageTimeline: React.FC<StageTimelineProps> = ({
     <div className="timeline stageTimeline">
       <div className="timelineHeader">
         <strong>{animation.id}</strong>
+        {sceneButton}
         <div className="transport">
           <button
             type="button"
@@ -370,6 +452,18 @@ export const StageTimeline: React.FC<StageTimelineProps> = ({
               key={`${track.target.kind}:${track.target.id}:${trackIndex}`}
             >
               <div className="stageTrackHeader">
+                {mirrorMotion(stage, track) && (
+                  <button
+                    className="btn"
+                    title="Make the generated copy explicit and mirror all its position tracks"
+                    onClick={() => {
+                      mirrorMotion(stage, track)?.();
+                      onChange();
+                    }}
+                  >
+                    Mirror motion
+                  </button>
+                )}
                 <select
                   aria-label={`Target for track ${trackIndex + 1}`}
                   value={targetValue(track.target)}
