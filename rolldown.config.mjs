@@ -1,3 +1,4 @@
+import { stageValidatorPlugin } from './scripts/stage-validator-plugin.mjs';
 import { defineConfig } from 'rolldown';
 
 // The Electron main and preload bundles. Vite builds the renderer.
@@ -11,6 +12,7 @@ const shared = {
 export default defineConfig([
   {
     ...shared,
+    plugins: [stageValidatorPlugin],
     input: 'src/electron.ts',
     output: { file: 'dist/electron.js', format: 'esm' },
   },

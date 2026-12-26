@@ -47,6 +47,7 @@ export interface ToolbarProps {
 
   gameAvailable: boolean;
   gameActive: boolean;
+  onAdventure?: () => void;
   onPlaytest?: () => void;
   onOpenGameTools: () => void;
 }
@@ -100,6 +101,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onResetCamera,
   gameAvailable,
   gameActive,
+  onAdventure,
   onPlaytest,
   onOpenGameTools,
 }) => {
@@ -239,6 +241,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         </span>
       </button>
 
+      {onAdventure && (
+        <button type="button" className="btn" onClick={onAdventure}>
+          Adventure
+        </button>
+      )}
       {onPlaytest && (
         <button className="btn" type="button" onClick={onPlaytest}>
           Playtest

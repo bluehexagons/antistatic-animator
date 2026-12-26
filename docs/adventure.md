@@ -1,0 +1,137 @@
+# Author a single-player adventure
+
+Open a current Antistatic source checkout in the desktop Animator. It must
+contain `app/assets/adventure.json`, `app/assets/adventure.schema.json`, stages
+and character data. Build the game before playtesting. Save pending character
+and stage changes first. The adventure workspace reads the selected project's
+files and saves its own document.
+
+Choose **Adventure** in the toolbar. Try **Encounters → relay**, select Silicon
+and **Run right**, enter 160 frames, then click **Playtest relay**. A private
+game worker runs through the countdown, applies the input and returns an
+in-game capture with the result. Use this only with a trusted game checkout.
+**Save + test** validates and writes changes before launching. **Retry**
+starts a fresh attempt with the same settings and seed. This never advances
+your ordinary save.
+
+## Make an encounter
+
+1. Enter a permanent ID and choose **Duplicate** to start with an existing
+   battle, or **New** for a timed survival room. Replace the inherited title,
+   goal description and HUD label with Fluent message keys. Add translations
+   in the game's translation project. The inspector's **Fight → Goal**
+   selects the actual win condition.
+2. Pick a stage. Drag markers to position actors, entrances, pickups, targets,
+   a friendly NPC or a beacon. Positions are world units with positive Y down.
+   Auto markers are suggestions. Drag to pin one or remove **At** to leave
+   placement to the game. Stage outlines show initial collision geometry.
+3. Mark at least one fighter or NPC for **defeat**. Use **break** with targets,
+   **reach** with a beacon, **survive** with a timer, or **protect** with a
+   timer and an ally. Add **Player** to set starting equipment, shield energy,
+   damage and powers. Each rival has separate level, stocks and behavior.
+4. Add a wave, then adjust its delay on the timeline. Each delay is relative
+   to the preceding wave at 60 ticks per second. **Left** adds an enemy count
+   threshold after the first wave. The timeline shows earliest times.
+5. **Scale** expands eligible values to Easy, Normal and Hard. **+ Co-op**
+   adds three cells for parties of two or more. An **Enabled** cell of zero
+   omits that object. The footer's party and difficulty choose the preview
+   and which scaled positions respond to dragging.
+6. **Validate** checks the schema, references and all six configurations.
+   Save writes by atomic replacement and refuses stale revisions. Reopen to
+   read external edits. Undo and redo keep the last 80 edits in this session.
+
+## Customize fighters
+
+In **Variants**, choose a base, then add just the overrides you need.
+The left preview is a reference fighter. The right preview uses the edited
+costume, pose, model attachments and finish. Choose a lighting environment,
+edit the base color or a numbered slot, fill a gradient, or set four seed
+words. **Look → Slots** follows the fighter's palette rule order. Model
+sockets use bone names. An omitted **Replace** appends an accessory. Otherwise
+the number is the zero-based index of the replaced model.
+
+The WebGL comparison approximates colors and lighting. Use the game capture
+to see the exact procedural palette, seeded effects and surface detail.
+Assign an existing move to an input slot under **Moves**. Follow the outgoing
+transition buttons. The jump estimate uses full jump speed, gravity, terminal
+velocity and air speed. It excludes friction, jumps in midair and recovery moves.
+
+Select the variant on a matching rival, or add it under **Player → Variants**.
+Only players who pick that base fighter receive the override. At most one
+variant per base is allowed there. **Share or paste preset** exposes the
+selected variant or ability as JSON. Copy the text, then paste into a new
+preset in the destination project. **Check and apply** validates the whole
+adventure before changing the draft. Referenced assets and abilities must exist.
+
+## Connect a chapter
+
+Each checkpoint owns one encounter. Create the encounters first. Choose
+**Campaign**, select a predecessor, pick the room under **Link encounter**,
+enter a new ID, then click **New**. Assigning a checkpoint moves its encounter
+from the ordinary challenge list into the chapter.
+Set the encounter and the dialogue key for its introduction. **Any of**
+links are alternatives. Dashed **All of** links require every selected
+checkpoint. Empty lists make an opening room. Assign gear, variants and
+abilities to an unlocked room to make a persistent reward.
+
+Click a node to test it directly. Toggle simulated completions to see which
+routes open, or inspect an exported version 1 `challenge-results` JSON file.
+The simulation never writes that file. In the game, clearing an encounter on
+any difficulty saves its checkpoint under the encounter ID. Keep that ID
+stable across releases. Restart the game after saving an adventure.
+
+## Compose a power
+
+Choose **Abilities**, enter an ID and select **New**. Set the trigger and add
+conditions. All conditions must hold. Actions run in list order. Use **After**
+for a delay, **Once** for a one-shot event and **Cooldown** for repeated effects.
+Shield energy is normalized to 0–1. Hit, hurt and block triggers consume fresh
+contacts. A start trigger is evaluated once at its scheduled tick. Assign
+abilities to players, variants, rivals or phases. Increasing damage thresholds
+advance a marked boss through its phases. Healing never rolls a phase back.
+
+## Automate edits and completion checks
+
+Run from the Animator checkout. `author` reads the game as data and emits JSON.
+It reports the schema and document on inspection. Pass JSON Patch on stdin
+to preview a change. Review the edits and supply that preview's revision to
+write. Changing the patch or editing the file invalidates the revision.
+
+```sh
+npm run --silent author -- adventure --game ../antistatic
+npm run --silent author -- adventure - --game ../antistatic < edits.json
+npm run --silent author -- adventure - --game ../antistatic --expect "$REVISION" --write < edits.json
+```
+
+Use a `test` operation to verify the target ID before changing an array entry.
+For example, this patch checks a checkpoint before tuning its time limit.
+
+```json
+[
+  { "op": "test", "path": "/encounters/6/id", "value": "relay" },
+  { "op": "replace", "path": "/encounters/6/fight/timeLimit", "value": 2400 }
+]
+```
+
+The separate `play` CLI executes the game. The following check fails if the
+fighter misses the objective. For repeated tests on a prepared checkout, add
+`--no-compile`. Use one or two fighters, `easy`, `normal` or `hard`, and up to
+600 input steps. Each step takes 1–3600 frames, optionally a zero-based
+controller port and an agent-play input object. The total limit is 216000
+frames. A completed objective stops subsequent steps.
+
+```sh
+npm run --silent play -- encounter - --game ../antistatic <<'JSON'
+{
+  "encounter": "relay",
+  "players": ["Silicon"],
+  "difficulty": "normal",
+  "steps": [{ "frames": 160, "input": { "hmove": 1 } }],
+  "expect": "won"
+}
+JSON
+```
+
+Expect `won`, `lost` or `active`. Set `capture` to true for a PNG data URL in
+the report. Use the [game guide](https://github.com/bluehexagons/antistatic/blob/main/docs/engine/challenges.md)
+for encounter rules and rollback invariants.

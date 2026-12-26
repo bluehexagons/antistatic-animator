@@ -78,6 +78,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   launchAntistatic: (rootDir: string): Promise<AntistaticLaunchResult> =>
     ipcRenderer.invoke('launchAntistatic', rootDir),
   stopAntistatic: (): Promise<void> => ipcRenderer.invoke('stopAntistatic'),
+  openAdventure: (root: string) => ipcRenderer.invoke('openAdventure', root),
+  saveAdventure: (root: string, data: unknown, revision: string, write: boolean) =>
+    ipcRenderer.invoke('saveAdventure', root, data, revision, write),
+  rehearse: (root: string, run: unknown) => ipcRenderer.invoke('rehearse', root, run),
   runScenario: (root: string, scenario: unknown) =>
     ipcRenderer.invoke('runScenario', root, scenario),
   onReload: (listener: (root: string, report: unknown) => void) => {

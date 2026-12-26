@@ -1,6 +1,6 @@
 # Antistatic Animator
 
-Animation and stage editor for Antistatic. Built with Electron + React.
+Animation, stage and [single-player adventure editor](docs/adventure.md) for Antistatic. Built with Electron + React.
 
 ## Quick Start
 

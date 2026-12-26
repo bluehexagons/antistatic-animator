@@ -29,6 +29,17 @@ declare global {
       ) => Promise<Electron.OpenDialogReturnValue>;
       launchAntistatic: (rootDir: string) => Promise<AntistaticLaunchResult>;
       stopAntistatic: () => Promise<void>;
+      openAdventure: (root: string) => Promise<import('../adventure/data').Source>;
+      saveAdventure: (
+        root: string,
+        data: import('../adventure/data').Adventure,
+        revision: string,
+        write: boolean
+      ) => Promise<import('../adventure/data').Source>;
+      rehearse: (
+        root: string,
+        run: import('../adventure/play').Rehearsal
+      ) => Promise<import('../adventure/play').Outcome>;
       runScenario: (
         root: string,
         scenario: import('../runtime/scenario').Scenario

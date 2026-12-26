@@ -569,3 +569,43 @@ it('registers a fighter variant without overwriting unrelated declarations', asy
   expect(await run('audit', 'Twin')).toMatchObject({ ok: true });
   await expect(run('register', 'Twin', 'Rig')).rejects.toThrow(/registered/);
 });
+
+it('previews and writes an adventure only against the same document and patch', async () => {
+  const file = join(root, 'app/assets/adventure.json');
+  const schema = join(root, 'app/assets/adventure.schema.json');
+  const archive = {
+    version: 1,
+    encounters: [
+      {
+        id: 'gate',
+        stage: 'Arena',
+        fight: { goal: 'defeat', fighters: [{ character: 'Rig', variant: 'heavy', marked: true }] },
+      },
+    ],
+    campaign: { nodes: [{ id: 'gate', encounter: 'gate', after: [] }] },
+    variants: { heavy: { base: 'Rig', moves: { idle: 'jab' } } },
+    abilities: {},
+  };
+  const raw = JSON.stringify(archive);
+  writeFileSync(file, raw);
+  writeFileSync(schema, JSON.stringify({ type: 'object', properties: { version: { const: 1 } } }));
+  const patch = JSON.stringify([
+    { op: 'replace', path: '/variants/heavy/moves/idle', value: 'idle' },
+  ]);
+  const preview = await run('adventure', patch);
+  expect(preview).toMatchObject({ ok: true, written: false });
+  expect(readFileSync(file, 'utf8')).toBe(raw);
+  const apply = () => run('adventure', patch, '--expect', preview.revision!, '--write');
+  await expect(run('adventure', patch, '--write')).rejects.toThrow(/expect/);
+  await expect(run('adventure', patch.replace('"idle"', '"unknown"'))).rejects.toThrow(
+    /Unknown move/
+  );
+  await expect(
+    run('adventure', JSON.stringify([{ op: 'replace', path: '/version', value: 2 }]))
+  ).rejects.toThrow(/version/);
+  writeFileSync(file, raw + ' ');
+  await expect(apply()).rejects.toThrow(/expect/);
+  writeFileSync(file, raw);
+  expect(await apply()).toMatchObject({ ok: true, written: true });
+  expect(JSON.parse(readFileSync(file, 'utf8')).variants.heavy.moves.idle).toBe('idle');
+});

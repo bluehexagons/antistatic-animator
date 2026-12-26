@@ -1,0 +1,414 @@
+import { useRef, useState } from 'react';
+import { kindOf, type Project } from '../animator/project';
+import { stagePointToWorld, mirroredCollision } from '../stage/view';
+import {
+  scaled,
+  reachable,
+  type ChapterNode,
+  type Encounter,
+  type Point,
+  type Scale,
+} from './data';
+const setCell = (old: Scale, i: number, n: number) =>
+  typeof old === 'number' ? n : { scale: old.scale.with(i % old.scale.length, n) };
+type Marker = { name: string; point: Point; color: string; pin?: (point: Point) => void };
+const gold = '#f8cf62',
+  orange = '#ff9258',
+  blue = '#6ad0ef',
+  green = '#86db9a';
+export function Placement({
+  entry,
+  index,
+  project,
+  set,
+}: {
+  entry: Encounter;
+  index: number;
+  project: Project;
+  set: (next: Encounter) => void;
+}) {
+  const stage = [...project.stages.values()].find((s) => s.name === entry.stage);
+  const draft = structuredClone(entry);
+  const f = draft.fight;
+  const markers: Marker[] = [];
+  const mark = (name: string, point?: Point, color = blue) => {
+    if (point) markers.push({ name, point, color });
+  };
+  const active = (row: { enabled?: Scale }) => scaled(row.enabled ?? 1, index) > 0;
+  function actor(title: string, point: Point | undefined, pin: (point: Point) => void) {
+    if (point) {
+      mark(title, point, orange);
+      return;
+    }
+    const count = markers.filter((m) => m.pin).length;
+    const hint = stage?.entrances[count];
+    const [x, y] =
+      stage && hint ? stagePointToWorld(stage, [hint.x, hint.y]) : [count * 60 - 130, -70];
+    markers.push({ name: title + ' · auto', point: { x, y }, color: orange, pin });
+  }
+  f.entrances?.forEach((p, i) => mark('P' + (i + 1), p));
+  if (!f.entrances?.length) mark('Start', f.player?.at);
+  f.fighters?.filter(active).forEach((a) =>
+    actor(a.variant ?? a.character, a.at, (p) => {
+      a.at = p;
+    })
+  );
+  f.targets?.filter(active).forEach((t, i) => mark('T' + (i + 1), t, gold));
+  f.pickups?.forEach((t) => mark(t.name, t, green));
+  mark('Reach', f.beacon, gold);
+  mark(f.ally?.name ?? 'Ally', f.ally, blue);
+  const waves = f.waves?.filter(active) ?? [];
+  waves.forEach((w, i) =>
+    w.npcs.filter(active).forEach((n) =>
+      actor('W' + (i + 1) + ' ' + n.name, n.at, (p) => {
+        n.at = p;
+      })
+    )
+  );
+  const ground = (stage?.scene.collision ?? [])
+    .flatMap((c) => [c, mirroredCollision(stage!, c)])
+    .flatMap((c) =>
+      c ? [{ a: stagePointToWorld(stage!, c.from), b: stagePointToWorld(stage!, c.to) }] : []
+    );
+  const x = ground.flatMap((g) => [g.a[0], g.b[0]]),
+    y = ground.flatMap((g) => [g.a[1], g.b[1]]);
+  for (const { point: p } of markers) {
+    x.push(scaled(p.x, index));
+    y.push(scaled(p.y, index));
+  }
+  const left = Math.min(-220, ...x) - 65,
+    top = Math.min(-140, ...y) - 60;
+  const width = Math.max(220, ...x) + 65 - left,
+    height = Math.max(65, ...y) + 55 - top;
+  const svg = useRef<SVGSVGElement>(null);
+  const [drag, move] = useState<{ marker: number; x: number; y: number } | null>(null);
+  const unit = width / 560;
+  const first = (k: string) => project.pairs.find((p) => kindOf(p.body) === k)?.body.name ?? k;
+  const point = { x: Math.round(((markers.length % 6) - 2.5) * 50), y: -50 };
+  const actions: Record<string, () => void> = {
+    Entrance: () => {
+      (f.entrances ??= []).push(point);
+    },
+    Fighter: () => {
+      (f.fighters ??= []).push({
+        character: first('fighter'),
+        level: 5,
+        stocks: 1,
+        at: point,
+        marked: true,
+      });
+    },
+    Wave: () => {
+      (f.waves ??= []).push({
+        after: f.waves?.length ? 180 : 0,
+        npcs: [{ name: first('npc'), at: point, count: 1, marked: true }],
+      });
+    },
+    Item: () => {
+      let id = 1;
+      while (f.pickups?.some((a) => a.id === 'item' + id)) id++;
+      (f.pickups ??= []).push({ ...point, name: first('item'), id: 'item' + id });
+    },
+    Target: () => {
+      (f.targets ??= []).push(point);
+    },
+    Ally: () => {
+      f.ally = { ...point, name: first('npc'), health: 100 };
+    },
+    Beacon: () => {
+      f.beacon = { ...point, radius: 36 };
+    },
+  };
+  let clock = 0;
+  return (
+    <>
+      <div className="ad-row">
+        <b>{draft.stage}</b>
+        <span>
+          {f.goal} · {f.timeLimit ? scaled(f.timeLimit, index) / 60 + ' s' : 'No time limit'}
+        </span>
+      </div>
+      <div className="ad-tools">
+        {Object.entries(actions).map(([name, add]) => (
+          <button
+            key={name}
+            disabled={(name === 'Ally' && !!f.ally) || (name === 'Beacon' && !!f.beacon)}
+            onClick={() => {
+              add();
+              set(draft);
+            }}
+          >
+            + {name}
+          </button>
+        ))}
+      </div>
+      <svg
+        aria-label="Stage placement"
+        className="ad-board"
+        ref={svg}
+        viewBox={[left, top, width, height].join(' ')}
+        onPointerMove={(e) => {
+          if (!drag) return;
+          const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+            svg.current!.getScreenCTM()!.inverse()
+          );
+          move({ ...drag, x: Math.round(p.x), y: Math.round(p.y) });
+        }}
+        onPointerCancel={() => move(null)}
+        onPointerUp={() => {
+          if (!drag) return;
+          const p = markers[drag.marker].point;
+          markers[drag.marker].pin?.(p);
+
+          p.x = setCell(p.x, index, drag.x);
+          p.y = setCell(p.y, index, drag.y);
+          move(null);
+          set(draft);
+        }}
+      >
+        <defs>
+          <pattern id="ad-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M0 40V0H40" stroke="#282f38" fill="none" />
+          </pattern>
+        </defs>
+        <rect x={left} y={top} width={width} height={height} fill="url(#ad-grid)" />
+        {ground.map(({ a, b }, i) => (
+          <line
+            key={i}
+            x1={a[0]}
+            y1={a[1]}
+            x2={b[0]}
+            y2={b[1]}
+            stroke="#778899"
+            strokeWidth={3 * unit}
+          />
+        ))}
+        {markers.map(({ point: p, name, color }, i) => {
+          const held = drag?.marker === i;
+          const px = held ? drag.x : scaled(p.x, index),
+            py = held ? drag.y : scaled(p.y, index);
+          return (
+            <g
+              key={i}
+              transform={'translate(' + px + ' ' + py + ')'}
+              fill={color}
+              onPointerDown={(e) => {
+                svg.current!.setPointerCapture(e.pointerId);
+                move({ marker: i, x: px, y: py });
+              }}
+              style={{ cursor: 'grab' }}
+            >
+              <title>
+                {name} · {px}, {py}
+              </title>
+              {p === f.beacon && <circle r={f.beacon.radius} fillOpacity=".14" stroke={gold} />}
+              <circle r={unit * 7} stroke="#121417" strokeWidth={2 * unit} />
+              <text y={-13 * unit} fontSize={13 * unit} textAnchor="middle">
+                {held ? px + ', ' + py : name}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <small>
+        Drag markers in world units. Auto markers show suggested spawns. Drag to pin them.
+      </small>
+      <h3>Reinforcements</h3>
+      {waves.map((w, i) => {
+        clock += scaled(w.after ?? 0, index);
+        return (
+          <div className="ad-wave" key={i}>
+            <span>
+              {(clock / 60).toFixed(1)} s{' '}
+              {w.left !== undefined ? '· ≤ ' + scaled(w.left, index) + ' left' : ''}
+            </span>
+            <b>Wave {i + 1}</b>{' '}
+            {w.npcs
+              .filter(active)
+              .map((n) => scaled(n.count, index) + ' × ' + n.name)
+              .join(' + ')}
+            <label>
+              Delay
+              <input
+                type="number"
+                min={0}
+                aria-label={'Wave ' + (i + 1) + ' delay'}
+                value={scaled(w.after ?? 0, index)}
+                onChange={(e) => {
+                  w.after = setCell(w.after ?? 0, index, +e.target.value);
+                  set(draft);
+                }}
+              />
+            </label>
+          </div>
+        );
+      })}
+      {!waves.length && <small>All fighters and pickups enter at the start.</small>}
+      {waves.length > 0 && (
+        <small>Earliest arrival at 60 ticks/s. Enemy thresholds can delay subsequent waves.</small>
+      )}
+    </>
+  );
+}
+export function Routes({
+  nodes,
+  selected,
+  select,
+  set,
+}: {
+  nodes: ChapterNode[];
+  selected: number;
+  select: (n: number) => void;
+  set: (v: ChapterNode) => void;
+}) {
+  const [cleared, update] = useState(new Set<string>());
+  const [note, report] = useState('');
+  async function inspect(file: File) {
+    try {
+      const save = JSON.parse(await file.text());
+      if (save?.version !== 1 || !save.results || typeof save.results !== 'object')
+        throw Error('Expected version 1 challenge-results');
+      const wins = new Set(
+        Object.keys(save.results)
+          .filter((k) => Number.isFinite(save.results[k]?.score) && save.results[k].score >= 0)
+          .map((k) => k.split('/')[0])
+      );
+      const ids = nodes.filter((n) => wins.has(n.encounter)).map((n) => n.id);
+      update(new Set(ids));
+      report(ids.length + ' checkpoints cleared in ' + file.name);
+    } catch (error) {
+      report(String(error));
+    }
+  }
+  const current = nodes[selected];
+  const available = reachable(nodes, cleared);
+  const open = new Set<string>();
+  const points: { x: number; y: number }[] = [];
+  let level = 0;
+  while (open.size < nodes.length) {
+    const layer = reachable(nodes, open).filter((n) => !open.has(n.id));
+    layer.forEach((n, i) => {
+      points[nodes.indexOf(n)] = { x: 82 + level * 164, y: i * 74 + 54 };
+      open.add(n.id);
+    });
+    if (!layer.length) break;
+    level++;
+  }
+  nodes.forEach((_, i) => (points[i] ??= { x: 82 + level * 164, y: i * 74 + 54 }));
+  const width = Math.max(...points.map((p) => p.x)) + 84;
+  const height = Math.max(...points.map((p) => p.y)) + 42;
+  const toggle = (key: 'after' | 'requires', id: string) => {
+    const old = current[key] ?? [];
+    set({ ...current, [key]: old.includes(id) ? old.filter((n) => n !== id) : [...old, id] });
+  };
+  return (
+    <>
+      <h3>Chapter routes</h3>
+      <div className="ad-map">
+        <svg
+          viewBox={'0 0 ' + width + ' ' + height}
+          style={{ width: '100%', minWidth: width * 0.86, maxWidth: width * 1.1 }}
+        >
+          {nodes.map((n, i) =>
+            [...n.after, ...(n.requires ?? [])].map((id, j) => {
+              const from = points[nodes.findIndex((a) => a.id === id)],
+                to = points[i];
+              return (
+                from && (
+                  <path
+                    key={i + '-' + j}
+                    d={'M' + from.x + ' ' + from.y + 'L' + to.x + ' ' + to.y}
+                    stroke={j < n.after.length ? orange : blue}
+                    strokeDasharray={j < n.after.length ? '' : '5 4'}
+                    strokeWidth={2}
+                  />
+                )
+              );
+            })
+          )}
+          {nodes.map((n, i) => (
+            <g
+              key={i}
+              onClick={() => select(i)}
+              style={{ cursor: 'pointer' }}
+              transform={'translate(' + points[i].x + ' ' + points[i].y + ')'}
+            >
+              <rect
+                x="-60"
+                y="-24"
+                width="120"
+                height="48"
+                rx="8"
+                fill="#232830"
+                stroke={selected === i ? orange : '#515c6a'}
+                strokeWidth="2"
+              />
+              <text y="-3" textAnchor="middle" fill="white">
+                {n.id.slice(0, 16)}
+              </text>
+              <text
+                y="14"
+                textAnchor="middle"
+                fill={cleared.has(n.id) ? green : available.includes(n) ? blue : '#9ca6b3'}
+              >
+                {cleared.has(n.id) ? 'Cleared' : available.includes(n) ? 'Available' : 'Locked'}
+              </text>
+            </g>
+          ))}
+        </svg>
+      </div>
+      <h3>Link {current.id}</h3>
+      {(['after', 'requires'] as const).map((key) => (
+        <div key={key} className="ad-tools">
+          <span style={{ color: key === 'after' ? orange : blue }}>
+            {key === 'after' ? 'Any of' : 'All of'}
+          </span>
+          {nodes
+            .filter((n) => n !== current)
+            .map((n, i) => (
+              <button
+                key={i}
+                aria-pressed={current[key]?.includes(n.id) ?? false}
+                onClick={() => toggle(key, n.id)}
+              >
+                {n.id}
+              </button>
+            ))}
+        </div>
+      ))}
+      <h3>Simulate checkpoints</h3>
+      <div className="ad-tools">
+        {nodes.map((n, i) => (
+          <label key={i}>
+            <input
+              type="checkbox"
+              checked={cleared.has(n.id)}
+              onChange={(e) => {
+                const next = new Set(cleared);
+                if (e.target.checked) next.add(n.id);
+                else next.delete(n.id);
+                update(next);
+              }}
+            />
+            {n.id}
+          </label>
+        ))}
+        <button onClick={() => update(new Set())}>Reset</button>
+      </div>
+      <label>
+        Inspect challenge-results{' '}
+        <input
+          type="file"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void inspect(file);
+          }}
+        />
+      </label>
+      <p>{note}</p>
+      <small>
+        Simulation is local. Launch any selected checkpoint without changing a player save.
+      </small>
+    </>
+  );
+}

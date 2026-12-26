@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Links } from './MoveStudy';
 import { GroundPreview, type Overlay } from './GroundPreview';
+import { Studio } from '../adventure/Studio';
 import { Playtest } from './Playtest';
 import { frameData } from '../animator/operations/frame-data';
 import { ProjectSearch } from './ProjectSearch';
@@ -194,6 +195,7 @@ const Shell: React.FC = () => {
   const [gameError, setGameError] = useState<string | null>(null);
 
   const gameAvailable = detectCapabilities().hasElectron;
+  const [studio, openStudio] = useState(false);
   const gameRoot = library.kind === 'electron' && library.ready ? library.label : '';
   const sound = useSoundPreview(gameRoot, state.animation);
   const [ground, setGround] = useState<Overlay | null>(null);
@@ -1294,6 +1296,14 @@ const Shell: React.FC = () => {
         onRedo={redo}
         gameAvailable={gameAvailable}
         gameActive={agentReady !== null || gamePath !== null}
+        onAdventure={
+          gameRoot
+            ? () => {
+                setPlaying(false);
+                openStudio(true);
+              }
+            : undefined
+        }
         onPlaytest={
           gameRoot && (mode === 'stage' ? hasStage : !!state.character)
             ? () => setTesting(!testing)
@@ -1302,6 +1312,7 @@ const Shell: React.FC = () => {
         onOpenGameTools={() => setShowGameTools(true)}
       />
 
+      {studio && gameRoot && <Studio root={gameRoot} close={() => openStudio(false)} />}
       {notice && (
         <button
           type="button"

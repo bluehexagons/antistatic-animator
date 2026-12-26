@@ -12,6 +12,9 @@ import { isModelAsset, MODEL_FILE_RE, PREVIEW_DATA } from './storage/types';
 import { soundCatalog } from './runtime/sounds';
 import { runScenario } from './runtime/run-scenario';
 import type { Scenario } from './runtime/scenario';
+import { loadAdventure, saveAdventure } from './adventure/files';
+import type { Adventure } from './adventure/data';
+import { rehearse, type Rehearsal } from './adventure/play';
 const tests = new AntistaticProcessManager();
 let testing = false;
 const antistatic = new AntistaticProcessManager();
@@ -197,7 +200,21 @@ ipcMain.handle('showOpenDialog', (event, config) => {
   return dialog.showOpenDialog(config);
 });
 
-ipcMain.handle('runScenario', async (event, rootDir: unknown, scenario: Scenario) => {
+ipcMain.handle('openAdventure', (event, root) => loadAdventure(selectedRoot(event, root)));
+ipcMain.handle('saveAdventure', (event, root, data: Adventure, revision: string, write: boolean) =>
+  saveAdventure(selectedRoot(event, root), data, revision, write === true)
+);
+ipcMain.handle('rehearse', (event, root, run: Rehearsal) =>
+  testGame(event, root, (game, compile) => rehearse(game, run, tests, compile))
+);
+ipcMain.handle('runScenario', (event, root, scenario: Scenario) =>
+  testGame(event, root, (game, compile) => runScenario(game, scenario, tests, compile))
+);
+async function testGame<T>(
+  event: StorageIpcEvent,
+  rootDir: unknown,
+  run: (root: string, compile: boolean) => Promise<T>
+) {
   const root = selectedRoot(event, rootDir);
   if (testing) throw new Error('A playtest is already running');
   testing = true;
@@ -205,11 +222,11 @@ ipcMain.handle('runScenario', async (event, rootDir: unknown, scenario: Scenario
     const prepared = ['app/dist/src/netplay-worker.js', 'build/Release/antistatic.node'].every(
       (file) => fs.existsSync(path.join(root, file))
     );
-    return await runScenario(root, scenario, tests, !prepared);
+    return await run(root, !prepared);
   } finally {
     testing = false;
   }
-});
+}
 
 ipcMain.handle('launchAntistatic', (event, rootDir: unknown) => {
   const root = selectedRoot(event, rootDir);

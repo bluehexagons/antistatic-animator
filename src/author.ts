@@ -6,15 +6,7 @@ import { batch } from './batch';
 import { registration } from './registration';
 import { entityLinks } from './animator/project';
 import { createHash } from 'node:crypto';
-import {
-  existsSync,
-  lstatSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { clonePair } from './animator/operations/clone-pair';
@@ -62,6 +54,7 @@ const help = {
     'audit [ENTITY]',
     'analyze ENTITY MOVE',
     'batch JSON',
+    'adventure [PATCH]',
   ],
   flags: [
     '--kind fighter|item|npc|projectile|stage',
@@ -78,32 +71,8 @@ const help = {
   ],
 };
 
-function workspace(root: string) {
-  const files = new Map<string, string>();
-  const paths = new Map<string, string>();
-  for (const [prefix, folder] of [
-    ['', 'app/characters/data'],
-    ['stages/', 'app/assets/stages'],
-  ]) {
-    const directory = join(root, folder);
-    if (!existsSync(directory)) continue;
-    if (realpathSync(directory) !== directory)
-      throw new Error('Refusing linked data directory ' + folder);
-    for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
-      a.name.localeCompare(b.name, 'en')
-    )) {
-      if (!/\.jsonc?$/i.test(entry.name)) continue;
-      if (!entry.isFile()) throw new Error('Expected a regular file at ' + entry.name);
-      const file = prefix + entry.name;
-      const path = join(directory, entry.name);
-      paths.set(file, path);
-      files.set(file, readFileSync(path, 'utf8'));
-    }
-  }
-  if (!files.size) throw new Error('No character or stage data under ' + root);
-  return { files, paths };
-}
-
+import { workspace } from './storage/workspace';
+import { loadAdventure, saveAdventure } from './adventure/files';
 const revision = (files: Map<string, string>, names: string[]) =>
   createHash('sha256')
     .update(JSON.stringify(names.map((name) => [name, files.get(name)])))
@@ -192,10 +161,14 @@ export async function author(args: string[], cwd: string) {
     audit: [1, 2],
     analyze: [3],
     batch: [2],
+    adventure: [1, 2],
   };
   if (!Object.hasOwn(counts, command) || !counts[command].includes(positionals.length))
     throw new Error('Invalid command or arguments. Use author --help.');
-  if (values.write && !['patch', 'rename', 'clone', 'batch', 'register'].includes(command))
+  if (
+    values.write &&
+    !['patch', 'rename', 'clone', 'batch', 'register', 'adventure'].includes(command)
+  )
     throw new Error('--write requires an edit command');
   if (
     values.kind &&
@@ -204,6 +177,27 @@ export async function author(args: string[], cwd: string) {
   )
     throw new Error('Invalid --kind. See author --help.');
   const root = realpathSync(resolve(cwd, values.game ?? '../antistatic'));
+  if (command === 'adventure') {
+    const { data, revision, schema } = loadAdventure(root);
+    if (!target && values.write) throw Error('Supply an adventure patch to write');
+    const edits: PatchChange[] = [];
+    const next = target
+      ? applyPatch(data, JSON.parse(target === '-' ? readFileSync(0, 'utf8') : target), edits)
+      : data;
+    const expected = createHash('sha256')
+      .update(revision + JSON.stringify(next))
+      .digest('hex');
+    if ((values.write || values.expect !== undefined) && values.expect !== expected)
+      throw Error('Preview this edit and supply --expect with its revision');
+    saveAdventure(root, next, revision, !!values.write);
+    return {
+      ok: true,
+      revision: expected,
+      edits,
+      written: !!values.write,
+      ...(!target ? { data, schema } : {}),
+    };
+  }
   const { files, paths } = workspace(root);
   const project = readProject(files);
   const { pairs, stages, problems } = project;

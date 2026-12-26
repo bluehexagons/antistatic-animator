@@ -1,0 +1,92 @@
+/** The game supplies field definitions and bounds. The editor only needs the
+ * subset used for spatial controls, references and cross-field checks. */
+export interface Schema {
+  $ref?: string;
+  type?: string;
+  enum?: string[];
+  const?: string;
+  minimum?: number;
+  maximum?: number;
+  properties?: Record<string, Schema>;
+  required?: string[];
+  items?: Schema;
+  minItems?: number;
+  maxItems?: number;
+  oneOf?: Schema[];
+  anyOf?: Schema[];
+  additionalProperties?: Schema | boolean;
+}
+export type Scale = number | { scale: number[] };
+export type Point = { x: Scale; y: Scale };
+export type Actor = {
+  at?: Point;
+  abilities?: string[];
+  equip?: string;
+  enabled?: Scale;
+  marked?: boolean;
+};
+export type Wave = {
+  enabled?: Scale;
+  after?: Scale;
+  left?: Scale;
+  npcs: (Actor & { name: string; count: Scale })[];
+};
+export type Fight = {
+  goal: string;
+  label: string;
+  timeLimit?: Scale;
+  entrances?: Point[];
+  player?: Actor & { variants?: string[] };
+  fighters?: (Actor & { character: string; variant?: string; level: Scale; stocks: number })[];
+  waves?: Wave[];
+  targets?: (Point & { enabled?: Scale })[];
+  pickups?: (Point & { id: string; name: string })[];
+  items?: { names: string[] };
+  ally?: Point & { name: string; health: number };
+  beacon?: Point & { radius: number };
+  phases?: { id: string; damage: number; abilities: string[] }[];
+};
+export type Encounter = { id: string; stage: string; fight: Fight; title: string; goal: string };
+export type ChapterNode = {
+  id: string;
+  encounter: string;
+  after: string[];
+  requires?: string[];
+  dialogue: string;
+};
+export type Finish = Record<string, number | string | boolean>;
+export type Slot = { color?: number[]; finish?: Finish };
+export type Variant = {
+  base: string;
+  jumpSpeed?: number;
+  physics?: Record<string, number>;
+  moves?: Record<string, string>;
+  abilities?: string[];
+  look?: Slot & { style?: number; slots?: Slot[]; seed?: number[] };
+  attachments?: { bone: string; model: string; replace?: number }[];
+};
+export type Ability = {
+  on: string;
+  held?: string;
+  actions: { type: string; name?: string; ticks?: number }[];
+};
+export interface Adventure {
+  encounters: Encounter[];
+  campaign: { nodes: ChapterNode[]; title: string; help: string };
+  variants: Record<string, Variant>;
+  abilities: Record<string, Ability>;
+}
+export interface Source {
+  revision: string;
+  data: Adventure;
+  schema: { definitions: Record<string, Schema> };
+}
+export const scaled = (n: Scale, index: number) =>
+  typeof n === 'number' ? n : n.scale[index % n.scale.length];
+export function reachable(nodes: ChapterNode[], cleared: Set<string>) {
+  return nodes.filter(
+    (n) =>
+      (!n.after.length || n.after.some((k) => cleared.has(k))) &&
+      (n.requires ?? []).every((k) => cleared.has(k))
+  );
+}

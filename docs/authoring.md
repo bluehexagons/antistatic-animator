@@ -6,6 +6,11 @@ The command line defaults to `../antistatic`. Pass `--game /path/to/checkout`
 for a different project. Point at the game root containing
 `app/characters/data` and/or `app/assets/stages`.
 
+Use [Adventure](adventure.md) in the desktop editor to place encounters,
+create fighter variants, connect campaign checkpoints and test abilities.
+The same guide covers the data-only `author adventure` and offline
+`play encounter` commands.
+
 ## Find the owner of a behavior
 
 Press **Ctrl/Cmd+K** or click **Find in project**. Type a callback, move, entity,

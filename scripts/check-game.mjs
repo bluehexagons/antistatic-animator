@@ -315,5 +315,20 @@ check('character preview', () => {
   return ` (${preview.frames} frames, ${preview.hits} hitbubbles, ${preview.grounded} grounded frames)`;
 });
 
+const { loadAdventure, saveAdventure } = await vite.ssrLoadModule('/src/adventure/files.ts');
+check('adventure configuration', () => {
+  const { data, revision } = loadAdventure(game);
+  saveAdventure(game, data, revision, false);
+  return (
+    ' (' +
+    data.encounters.length +
+    ' encounters, ' +
+    Object.keys(data.variants).length +
+    ' variants, ' +
+    Object.keys(data.abilities).length +
+    ' abilities)'
+  );
+});
+
 await vite.close();
 process.exitCode = failed ? 1 : 0;
