@@ -26,6 +26,19 @@ const animationWith = (overrides: Partial<Animation>): Animation => ({
 });
 
 describe('lintAnimation', () => {
+  it('accepts a hit continuation based solely on a generated hit', () => {
+    const motion = animationWith({
+      keyframes: [
+        { duration: 2, hitbubbles: [{ radius: 3, next: true }] },
+        { duration: 3 },
+        { duration: 3, hitbubbles: true },
+        { duration: 1 },
+      ],
+    });
+    expect(
+      lintAnimation(sampleCharacter(), motion).filter((issue) => issue.severity === 'error')
+    ).toEqual([]);
+  });
   it('reports nothing on a clean animation', () => {
     const issues = lintAnimation(sampleCharacter(), animationWith({}));
     expect(issues.filter((i) => i.severity === 'error')).toEqual([]);

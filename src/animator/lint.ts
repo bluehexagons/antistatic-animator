@@ -8,6 +8,7 @@
  * during authoring while the user is in the editor.
  */
 
+import { hitbubblesForKeyframe } from '../app/stage/stage-utils';
 import { objHas, followCandidates } from '../utils';
 import {
   AnimationGroups,
@@ -181,14 +182,11 @@ export function lintAnimation(
           message: '`hitbubbles: true` on the first keyframe has nothing to continue from.',
         });
       } else {
-        // Walk back through continuations to find an array.
-        let j = i - 1;
-        while (j >= 0 && animation.keyframes[j].hitbubbles === true) j--;
-        if (j < 0 || !Array.isArray(animation.keyframes[j]?.hitbubbles)) {
+        if (!hitbubblesForKeyframe(animation, i - 1).length) {
           issues.push({
             severity: 'error',
             keyframe: i,
-            message: '`hitbubbles: true` chain has no array predecessor.',
+            message: '`hitbubbles: true` chain has no preceding hit.',
           });
         }
       }

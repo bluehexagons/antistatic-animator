@@ -92,3 +92,20 @@ describe('character hitbubble preview helpers', () => {
     ).not.toThrow();
   });
 });
+
+it('continues the resolved hit list, including generated hits, without crossing an empty gap', () => {
+  const animation: Animation = {
+    keyframes: [
+      { duration: 2, hitbubbles: [{ damage: 1, next: true }, { damage: 3 }] },
+      { duration: 3, hitbubbles: [{ damage: 2 }] },
+      { duration: 4, hitbubbles: true },
+      { duration: 3 },
+      { duration: 4, hitbubbles: true },
+      { duration: 1 },
+    ],
+  };
+  expect(hitbubblesForKeyframe(animation, 2).map((hit) => hit.damage)).toEqual([2, 1]);
+  expect(hitbubblesForKeyframe(animation, 4)).toEqual([]);
+  delete animation.keyframes[1].hitbubbles;
+  expect(hitbubblesForKeyframe(animation, 2).map((hit) => hit.damage)).toEqual([1]);
+});

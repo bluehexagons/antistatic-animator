@@ -99,41 +99,31 @@ export function hitbubblesForKeyframe(animation: Animation, keyframe: number): H
   const current = animation.keyframes[keyframe];
   if (!current || keyframe >= animation.keyframes.length - 1) return [];
 
-  let source: Hitbubble[] | undefined;
-  if (Array.isArray(current.hitbubbles)) {
-    source = current.hitbubbles;
-  } else if (current.hitbubbles === true) {
-    for (let i = keyframe - 1; i >= 0; i--) {
-      if (Array.isArray(animation.keyframes[i]?.hitbubbles)) {
-        source = animation.keyframes[i].hitbubbles as Hitbubble[];
-        break;
-      }
+  // The game expands next into the following frame before it evaluates
+  // continuations. A gap in the chain ends it, even if older hits exist.
+  let base = keyframe;
+  while (base > 0 && animation.keyframes[base].hitbubbles === true) base--;
+  const source = animation.keyframes[base].hitbubbles;
+  const result: Hitbubble[] = Array.isArray(source) ? source.map((hit) => ({ ...hit })) : [];
+  const previous = animation.keyframes[base - 1]?.hitbubbles;
+  if (Array.isArray(previous)) {
+    for (const hb of previous) {
+      if (!hb.next) continue;
+      const generated: Hitbubble = {
+        ...hb,
+        start: 0,
+        end: 1,
+        smear: { follow: hb.follow, x: hb.x, y: hb.y },
+      };
+      delete generated.next;
+      result.push(generated);
     }
   }
-
-  const result = source ? source.map((hb) => ({ ...hb })) : [];
   if (current.hitbubbles === true) {
-    // A continuation lasts its whole keyframe, whatever window it continues.
     for (const hb of result) {
       delete hb.start;
       delete hb.end;
       hb.smear = { follow: hb.follow, x: hb.x, y: hb.y };
-    }
-  }
-  if (current.hitbubbles !== true && keyframe > 0) {
-    const previous = animation.keyframes[keyframe - 1]?.hitbubbles;
-    if (Array.isArray(previous)) {
-      for (const hb of previous) {
-        if (!hb.next) continue;
-        const generated: Hitbubble = {
-          ...hb,
-          start: 0,
-          end: 1,
-          smear: { follow: hb.follow, x: hb.x, y: hb.y },
-        };
-        delete (generated as Record<string, unknown>).next;
-        result.push(generated);
-      }
     }
   }
   return result;
