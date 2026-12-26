@@ -14,8 +14,9 @@ npm start
 1. Open a detected Antistatic checkout or installation in Electron, or
    browse to the game folder. In the browser, open or import the game folder,
    or drop it onto the window. A full game folder includes the models.
-2. Use the Characters tab to choose a character and animation, or use Stages
-   to open/create a stage scene
+2. Choose a fighter, item, NPC or projectile under **Characters**. Use **Body**
+   to tune its settings or choose a move to edit the animation. **Stages**
+   opens the scene editor. **Ctrl/Cmd+K** searches across the whole project.
 3. Edit hurtbubbles by dragging on the stage or nudging with WASD / arrows
    (marquee-drag to multi-select). Both move in whole units, or tenths with Alt;
    Shift nudges by five. Add, duplicate or delete animations under the list, and
@@ -25,6 +26,9 @@ npm start
    from the scene list. Drag positioned objects in the viewport and edit exact
    values in the inspector/timeline. Select a collision to set its friction
    override or author a damage/launch or instant-KO contact hazard.
+
+For a walkthrough of search, hit windows, cloning, safe renames and the
+command-line interface, see [Authoring game data](docs/authoring.md).
 
 Standalone stage JSON/JSONC files are recognized when uploaded or dropped.
 Browser upload sources save by downloading a file; upload that download again
@@ -78,6 +82,7 @@ The workspace settings enable its native language service using the installed
 npm run dev          # Vite dev server (hot reload)
 npm run build        # Build all: Vite for the renderer, Rolldown for Electron
 npm start            # Run Electron app
+npm run --silent author -- help  # Inspect, validate and edit game data as JSON
 npm run check        # Full local validation gate
 npm run type-check   # TypeScript validation
 npm run lint         # Code quality checks
@@ -86,7 +91,8 @@ npm run test:watch   # Watch tests during interactive development
 ```
 
 Run `npm run check:game` to check compatibility against the neighboring
-Antistatic checkout. It reads the checkout for validation during development.
+Antistatic checkout. This executes selected game modules. Use
+`npm run --silent author -- check --strict` for a data-only scan.
 
 Tests use two workers and compact dots, with failure details and final counts.
 They run in plain Node. Start a file that needs a DOM with
@@ -152,8 +158,13 @@ send the same directive as an HTTP response header.
   loop / ping-pong, scrubbing, keyframe copy/paste, and a flip-X mirror tool
 - Per-keyframe / per-animation property editing for every engine field,
   including array/object values, with schema-aware dropdowns and lint
-- JSONC-preserving animation and stage saves (keeps untouched comments and
-  formatting; character metadata is read-only)
+- Search across moves, callbacks, references, models, stage objects and issues
+- Jump from frame data to an active hit or follow links between moves
+- Body field editing with per-field restore, entity cloning, and move renames
+  that update local references
+- JSONC-preserving edits to bodies, animations and stages
+- [Command-line authoring](docs/authoring.md) with JSON output, dry runs,
+  validation and revision checks for scripts and agents
 - Undo for every edit, including console scripts, and unsaved markers on each
   animation and keyframe
 - Electron live sync with external-change detection and reload protection

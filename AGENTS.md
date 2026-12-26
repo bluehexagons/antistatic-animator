@@ -54,6 +54,19 @@ Apache-2.0 and MIT respectively.
 - `npm run format:check`: verify Oxfmt formatting.
 - `npm run dist`: package the Electron app with `@electron/packager`.
 
+## Working with game data
+
+Use the [authoring CLI](docs/authoring.md) from this checkout after selecting
+Node. Start with `npm run --silent author -- help`. Use `list`, `find`, `inspect`
+and `frame` to locate an edit. The default game is `../antistatic`. Pass
+`--game PATH` to select a different checkout. Read the JSON preview from
+`patch`, `rename` or `clone`, then repeat with `--expect REVISION --write`
+when applying an authorized edit. Review the game diff and run
+`npm run --silent author -- check --strict`. The CLI reads the selected game
+as data only. For a trusted checkout, `npm run check:game` also executes game
+code to verify handler registration and preview behavior. A new entity pair
+needs registration in the game and its own gameplay tests.
+
 ## Coding Style & Naming Conventions
 
 Use strict TypeScript and React function components. Keep domain operations in `src/animator/operations/` and UI behavior in `src/app/` unless shared by design. Follow existing file naming: components use `PascalCase.tsx`, hooks use `hooks.ts`, and tests mirror feature names such as `keyframe-ops.test.ts`. Formatting and linting use Oxfmt and Oxlint. Prefix intentionally unused parameters with `_`. Avoid `any`; it warns and should have a clear reason.
@@ -84,4 +97,4 @@ Commit history mostly follows conventional prefixes, for example `feat(animator)
 
 ## Security & Configuration Tips
 
-Do not commit local game data, generated packages, coverage reports, or secrets. Keep file-system access changes scoped to the existing Electron, browser File System Access, and drag-and-drop storage paths.
+Do not commit local game data, generated packages, coverage reports, or secrets. Keep renderer file access within the existing Electron, browser File System Access, and drag-and-drop storage paths. The separate authoring CLI reads and writes JSON/JSONC under the selected game's character and stage data directories.

@@ -25,7 +25,12 @@ running game's data directory.
 
 - Live sync writes every changed document after edits pause; **Save** remains
   available for an explicit write.
-- Invalid stage documents remain in the editor until their Issues are resolved.
+- Invalid stages and body edits with validation errors pause Live sync.
+  Review **Body** or **Find in project** → **Issues** before saving.
+- When a move rename changes the body too, the editor checks both files
+  before writing. Each file is saved separately. Review both after an
+  interrupted save. See [Authoring game data](authoring.md) for dry runs and
+  revision checks when another tool is editing the same project.
 - Writes made by another tool are detected by the Electron backend. The
   animator shows **Reload changed** instead of silently replacing the editor's
   in-memory work. Live autosave pauses until the changed source is reloaded.
