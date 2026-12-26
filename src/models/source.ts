@@ -5,6 +5,7 @@ import { materialIssues, stageAssets } from './stage';
 import { MODEL_MANIFEST, PREVIEW_DATA, type ModelFiles } from '../storage/types';
 import { parseObj, primitivePart, type ModelPart, type PrimitiveShape } from './obj';
 import { parsePreviewCatalog, type PreviewCatalog } from './entities';
+import { objectNames } from './object-names';
 import { parseMtl, type Surface } from './surface';
 
 /** Most files are named after the object inside them, in another style. */
@@ -13,9 +14,6 @@ const fileKey = (name: string): string =>
     .replace(/\.obj$/i, '')
     .replace(/[^a-z0-9]/gi, '')
     .toLowerCase();
-
-const objectNames = (text: string): string[] =>
-  [...text.matchAll(/^[\t ]*[og][\t ]+(\S+)/gm)].map(([, name]) => name);
 
 export class ModelSource {
   private parts = new Map<string, ModelPart | null>();

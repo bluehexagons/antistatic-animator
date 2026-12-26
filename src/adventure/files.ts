@@ -1,17 +1,25 @@
-import { readFileSync, statSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { Ajv } from 'ajv';
 import { kindOf, readProject, type Project } from '../animator/project';
 import { writeFileAtomic } from '../storage/atomic-write';
 import { workspace } from '../storage/workspace';
-import { reachable, scaled, type Adventure, type Scale, type Source } from './data';
+import { catalog, regular } from './catalog';
+import {
+  playable,
+  reachable,
+  scaled,
+  type Catalog,
+  type Fight,
+  type Adventure,
+  type Scale,
+  type Source,
+} from './data';
 
 function asset(root: string, name: string) {
   const file = join(realpathSync(root), 'app/assets', name);
-  if (realpathSync(file) !== file || !statSync(file).isFile())
-    throw Error('Expected regular file ' + name);
-  return file;
+  return regular(file);
 }
 export function loadAdventure(root: string): Source {
   const raw = readFileSync(asset(root, 'adventure.json'), 'utf8');
@@ -22,7 +30,24 @@ export function loadAdventure(root: string): Source {
     revision: createHash('sha256').update(raw).update(schema).digest('hex'),
   };
 }
-export function checkLinks(d: Adventure, project: Project) {
+function validateFields(data: Adventure, schema: Source['schema']) {
+  const validate = new Ajv().compile(schema);
+  if (!validate(data))
+    throw Error(validate.errors?.map((e) => e.instancePath + ' ' + e.message).join('\n'));
+}
+
+// Protect the recursive inspector. Leave loadAdventure available for CLI repair patches.
+export function openAdventure(root: string): Source {
+  const source = loadAdventure(root);
+  validateFields(source.data, source.schema);
+  return {
+    ...source,
+    catalog: { ...catalog(root), itemMoves: source.schema.definitions?.itemMove?.enum },
+  };
+}
+
+export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
+  const project = playable(raw, assets);
   function unique(keys: string[], label: string) {
     if (keys.length !== new Set(keys).size) throw Error('Duplicate ' + label);
   }
@@ -53,13 +78,34 @@ export function checkLinks(d: Adventure, project: Project) {
       throw Error('Unknown ' + kind + ' ' + name);
     return pair;
   };
-  const abilities = (keys: string[] = []) => {
-    for (const key of keys)
+  const hasMove = (p: Project['pairs'][number], name: string) =>
+    Object.hasOwn(p.moves, name) || (p.body.itemGrip && assets.itemMoves?.includes(name));
+  const abilities = (keys: string[] = [], bases: string[], fight?: Fight, granted?: string) => {
+    for (const key of keys) {
       if (!Object.hasOwn(d.abilities, key)) throw Error('Unknown ability ' + key);
+      const rule = d.abilities[key];
+      if (
+        rule.phase &&
+        fight &&
+        (granted ? rule.phase !== granted : !fight.phases?.some((p) => p.id === rule.phase))
+      )
+        throw Error(key + ' cannot run in phase ' + rule.phase);
+      const users = bases
+        .map((base) => entity(base, 'fighter'))
+        .filter((user) => !rule.move || hasMove(user, rule.move));
+      if (!users.length) throw Error('Unknown move ' + rule.move + ' for ' + bases.join(', '));
+      for (const action of rule.actions)
+        if (action.type === 'move')
+          for (const user of users)
+            if (!hasMove(user, action.name!))
+              throw Error('Unknown move ' + action.name + ' for ' + user.body.name);
+    }
   };
   for (const rule of Object.values(d.abilities)) {
     if (rule.held) entity(rule.held, 'item');
     for (const a of rule.actions) {
+      if (a.type === 'sound' && assets.sounds && !assets.sounds.includes(a.name!))
+        throw Error('Unknown sound ' + a.name);
       const kind = new Map([
         ['shot', 'projectile'],
         ['equip', 'item'],
@@ -74,11 +120,13 @@ export function checkLinks(d: Adventure, project: Project) {
       for (const key of moves)
         if (!Object.hasOwn(p.moves, key)) throw Error('Unknown move ' + key + ' for ' + v.base);
     for (const a of v.attachments ?? []) {
+      if (assets.models && !assets.models.includes(a.model))
+        throw Error('Unknown model ' + a.model);
       const models = p.body.hurtbubbles.find((b) => b.name === a.bone)?.prefab?.models;
       if (!models || (a.replace !== undefined && !models[a.replace]))
         throw Error('Missing model socket on ' + a.bone);
     }
-    abilities(v.abilities);
+    abilities(v.abilities, [v.base]);
   }
   for (const { id, stage, fight: f } of d.encounters) {
     const fail = (why: string) => {
@@ -101,20 +149,27 @@ export function checkLinks(d: Adventure, project: Project) {
     );
     if (f.phases?.some((phase, i) => i > 0 && phase.damage <= f.phases![i - 1].damage))
       fail('Phase thresholds must increase');
-    for (const p of f.phases ?? []) abilities(p.abilities);
+    abilities(
+      f.player?.abilities,
+      project.pairs.filter((p) => kindOf(p.body) === 'fighter').map((p) => p.body.name),
+      f
+    );
     const bases = (f.player?.variants ?? []).map((name) => {
       if (!Object.hasOwn(d.variants, name)) fail('Unknown player variant ' + name);
+      abilities(d.variants[name].abilities, [d.variants[name].base], f);
       return d.variants[name].base;
     });
     unique(bases, 'player variant for the same fighter in ' + id);
     for (const c of [f.player, ...(f.fighters ?? [])]) {
       if (c?.equip) entity(c.equip, 'item');
-      abilities(c?.abilities);
     }
     for (const a of f.fighters ?? []) {
       entity(a.character, 'fighter');
       if (a.variant && d.variants[a.variant]?.base !== a.character)
         fail('Check variant ' + a.variant);
+      if (a.variant) abilities(d.variants[a.variant].abilities, [a.character], f);
+      abilities(a.abilities, [a.character], f);
+      if (a.marked) for (const p of f.phases ?? []) abilities(p.abilities, [a.character], f, p.id);
     }
     for (const w of f.waves ?? []) for (const n of w.npcs) entity(n.name, 'npc');
     for (let i = 0; i < 6; i++) {
@@ -137,15 +192,14 @@ export function saveAdventure(root: string, data: Adventure, revision: string, w
   const current = loadAdventure(root);
   if (current.revision !== revision)
     throw Error('Adventure changed on disk. Reopen before editing.');
-  const validate = new Ajv().compile(current.schema);
-  if (!validate(data))
-    throw Error(validate.errors?.map((e) => e.instancePath + ' ' + e.message).join('\n'));
-  checkLinks(data, readProject(workspace(root).files));
+  validateFields(data, current.schema);
+  const assets = { ...catalog(root), itemMoves: current.schema.definitions?.itemMove?.enum };
+  checkLinks(data, readProject(workspace(root).files), assets);
   if (write) {
     if (loadAdventure(root).revision !== revision)
       throw Error('Adventure changed during validation');
     writeFileAtomic(asset(root, 'adventure.json'), JSON.stringify(data, null, 2) + '\n');
-    return loadAdventure(root);
+    return { ...loadAdventure(root), catalog: assets };
   }
-  return current;
+  return { ...current, catalog: assets };
 }

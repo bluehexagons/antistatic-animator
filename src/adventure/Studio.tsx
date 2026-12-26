@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readProject, kindOf } from '../animator/project';
 import { library } from '../storage/library';
+import { Numeric } from './Numeric';
+import { playable, reservedEncounterIds, safeId } from './data';
 import { Inspector } from './Inspector';
 import { Placement, Routes } from './Map';
 import { Costume } from './Costume';
@@ -22,7 +24,6 @@ const rows = (d: Adventure, k: Tab) =>
     : k === 'encounter'
       ? d.encounters
       : Object.entries(k === 'variant' ? d.variants : d.abilities).map(([id]) => ({ id }));
-const safe = /^(?!(?:prototype|constructor)$)[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
 export function Studio({ root, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -43,9 +44,13 @@ export function Studio({ root, close }: Props) {
   const [settings, toggle] = useState(false);
   const [room, pickRoom] = useState('');
   const [selectedTest, test] = useState('');
-  const project = useMemo(
+  const libraryProject = useMemo(
     () => readProject(new Map(library.files().map((f) => [f.name, f.content]))),
     []
+  );
+  const project = useMemo(
+    () => playable(libraryProject, source?.catalog),
+    [libraryProject, source?.catalog]
   );
   const fighters = project.pairs
     .filter((p) => kindOf(p.body) === 'fighter')
@@ -117,11 +122,15 @@ export function Studio({ root, close }: Props) {
       node?.encounter ??
       matches.find((e) => e.id === selectedTest)?.id ??
       matches[0]?.id;
+    const clearResult = () => {
+      if (result) message(dirty ? 'Unsaved changes' : 'Ready to playtest');
+      show(undefined);
+    };
     const select = (n: number) => {
       focus(n);
       text(undefined);
       toggle(false);
-      show(undefined);
+      clearResult();
       test('');
     };
     const commit = (next: Adventure) => {
@@ -135,8 +144,24 @@ export function Studio({ root, close }: Props) {
       if (settings) next.campaign = v as Adventure['campaign'];
       else if (variant) next.variants[key] = v as Variant;
       else if (ability) next.abilities[key] = v as Ability;
-      else if (node) next.campaign.nodes[i] = v as ChapterNode;
-      else next.encounters[i] = v as Encounter;
+      else if (node) {
+        const changed = v as ChapterNode;
+        next.campaign.nodes[i] = changed;
+        if (node.id !== changed.id && list.filter((r) => r.id === node.id).length === 1) {
+          const rename = (id: string) => (id === node.id ? changed.id : id);
+          for (const other of next.campaign.nodes) {
+            if (other === changed) continue;
+            other.after = other.after.map(rename);
+            if (other.requires) other.requires = other.requires.map(rename);
+          }
+        }
+      } else {
+        const changed = v as Encounter;
+        next.encounters[i] = changed;
+        if (entry?.id !== changed.id && list.filter((r) => r.id === entry?.id).length === 1)
+          for (const n of next.campaign.nodes)
+            if (n.encounter === entry?.id) n.encounter = changed.id;
+      }
       commit(next);
     };
     const importPreset = async () => {
@@ -161,7 +186,11 @@ export function Studio({ root, close }: Props) {
     );
     const chosen = unassigned.find((e) => e.id === room);
     const create = (copy: boolean) => {
-      if (!safe.test(id) || list.some((r) => r.id === id)) {
+      if (tab === 'encounter' && reservedEncounterIds.includes(id)) {
+        message('That ID is reserved by the Challenges menu.');
+        return;
+      }
+      if (!safeId.test(id) || list.some((r) => r.id === id)) {
         message(
           'Enter a unique ID beginning with a letter. Use letters, digits, underscores and hyphens.'
         );
@@ -219,6 +248,7 @@ export function Studio({ root, close }: Props) {
     };
     const run = async (action: 'save' | 'validate' | 'test') => {
       work(true);
+      if (action === 'test') show(undefined);
       message(action === 'test' ? 'Preparing offline battle…' : 'Validating…');
       try {
         const write = action === 'save' || (action === 'test' && !!dirty);
@@ -374,7 +404,7 @@ export function Studio({ root, close }: Props) {
                         ' / ' +
                         result.progress.encounter.total}
                   </b>
-                  <button onClick={() => show(undefined)}>Back to editing</button>
+                  <button onClick={clearResult}>Back to editing</button>
                 </div>
                 <img src={result.image} alt="In-game encounter capture" />
               </div>
@@ -448,7 +478,7 @@ export function Studio({ root, close }: Props) {
                       aria-pressed={target === e.id}
                       onClick={() => {
                         test(e.id);
-                        show(undefined);
+                        clearResult();
                       }}
                     >
                       {e.id}
@@ -485,6 +515,7 @@ export function Studio({ root, close }: Props) {
             )}
             {value && (
               <Inspector
+                catalog={src.catalog}
                 data={d}
                 project={project}
                 schema={src.schema}
@@ -502,7 +533,7 @@ export function Studio({ root, close }: Props) {
               value={difficulty}
               onChange={(e) => {
                 level(+e.target.value);
-                show(undefined);
+                clearResult();
               }}
             >
               {['Easy', 'Normal', 'Hard'].map((s, j) => (
@@ -515,7 +546,7 @@ export function Studio({ root, close }: Props) {
               aria-label="Player one"
               value={player}
               onChange={(e) => {
-                show(undefined);
+                clearResult();
                 choose(e.target.value);
               }}
             >
@@ -528,7 +559,7 @@ export function Studio({ root, close }: Props) {
               value={partner}
               onChange={(e) => {
                 join(e.target.value);
-                show(undefined);
+                clearResult();
               }}
             >
               <option value="">Solo</option>
@@ -536,26 +567,38 @@ export function Studio({ root, close }: Props) {
                 <option key={s}>{s}</option>
               ))}
             </select>
-            <select aria-label="Input" value={input} onChange={(e) => control(e.target.value)}>
+            <select
+              aria-label="Input"
+              value={input}
+              onChange={(e) => {
+                clearResult();
+                control(e.target.value);
+              }}
+            >
               <option value="idle">Idle</option>
               <option value="left">Run left</option>
               <option value="right">Run right</option>
             </select>
             <label>
-              <input
-                type="number"
-                aria-label="Frames"
+              <Numeric
+                label="Frames"
                 value={frames}
                 min={1}
                 max={3600}
-                onChange={(e) => length(+e.target.value)}
+                step={1}
+                change={(n) => {
+                  clearResult();
+                  length(n);
+                }}
               />{' '}
               frames
             </label>
             <button
               className="ad-save"
               title="Runs the selected game checkout in a private worker"
-              disabled={!target}
+              disabled={
+                !target || !player || !Number.isInteger(frames) || frames < 1 || frames > 3600
+              }
               onClick={() => void run('test')}
             >
               {dirty ? 'Save + test' : result ? 'Retry' : 'Playtest'} {target}

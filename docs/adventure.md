@@ -39,6 +39,12 @@ your ordinary save.
 6. **Validate** checks the schema, references and all six configurations.
    Save writes by atomic replacement and refuses stale revisions. Reopen to
    read external edits. Undo and redo keep the last 80 edits in this session.
+   The stage picker uses playable `.json` stages with nonnegative order.
+   Character pairs must have the filenames the game loads and a matching
+   registration when the checkout includes the TypeScript registries.
+   The desktop validates file structure before opening the inspector. To
+   fix a schema error, edit the reported field in the file or preview a
+   corrective CLI patch.
 
 ## Customize fighters
 
@@ -78,7 +84,10 @@ Click a node to test it directly. Toggle simulated completions to see which
 routes open, or inspect an exported version 1 `challenge-results` JSON file.
 The simulation never writes that file. In the game, clearing an encounter on
 any difficulty saves its checkpoint under the encounter ID. Keep that ID
-stable across releases. Restart the game after saving an adventure.
+stable across releases. Renaming an encounter in the inspector updates the
+linked checkpoint. Renaming a checkpoint updates both kinds of route links.
+Undo restores the ID and its links together. Existing player scores stay
+under the original encounter ID. Restart the game after saving an adventure.
 
 ## Compose a power
 
@@ -89,6 +98,11 @@ Shield energy is normalized to 0–1. Hit, hurt and block triggers consume fresh
 contacts. A start trigger is evaluated once at its scheduled tick. Assign
 abilities to players, variants, rivals or phases. Increasing damage thresholds
 advance a marked boss through its phases. Healing never rolls a phase back.
+Delays on phase grants and phase conditions start on entry to the phase.
+Range checks count hostile NPCs and fighters. Sound actions use gameplay cues
+from the selected project. A move condition can narrow a shared ability to
+fighters with that move. Each move action must exist on all eligible fighters,
+including generated item moves for fighters with a grip.
 
 ## Automate edits and completion checks
 

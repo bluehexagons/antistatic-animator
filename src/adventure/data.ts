@@ -1,3 +1,31 @@
+import { kindOf, type Project } from '../animator/project';
+
+export type Catalog = Partial<
+  Record<'fighter' | 'npc' | 'item' | 'projectile' | 'sounds' | 'models' | 'itemMoves', string[]>
+>;
+
+export const reservedEncounterIds = ['back', 'button-map', 'help-text'];
+export const safeId = /^(?!(?:prototype|constructor)$)[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+
+export function playable(project: Project, catalog: Catalog = {}): Project {
+  return {
+    ...project,
+    stages: new Map(
+      [...project.stages].filter(([file, stage]) => file.endsWith('.json') && stage.order >= 0)
+    ),
+    pairs: project.pairs.filter((p) => {
+      const names = catalog[kindOf(p.body)];
+      const stem = p.body.name.toLowerCase();
+      return (
+        (!names || names.includes(p.body.name)) &&
+        Object.keys(p.moves).length > 0 &&
+        p.file === stem + '.json' &&
+        p.animFile === stem + '_anim.json'
+      );
+    }),
+  };
+}
+
 /** The game supplies field definitions and bounds. The editor only needs the
  * subset used for spatial controls, references and cross-field checks. */
 export interface Schema {
@@ -66,6 +94,8 @@ export type Variant = {
   attachments?: { bone: string; model: string; replace?: number }[];
 };
 export type Ability = {
+  phase?: string;
+  move?: string;
   on: string;
   held?: string;
   actions: { type: string; name?: string; ticks?: number }[];
@@ -77,6 +107,7 @@ export interface Adventure {
   abilities: Record<string, Ability>;
 }
 export interface Source {
+  catalog?: Catalog;
   revision: string;
   data: Adventure;
   schema: { definitions: Record<string, Schema> };

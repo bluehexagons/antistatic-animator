@@ -12,7 +12,7 @@ import { isModelAsset, MODEL_FILE_RE, PREVIEW_DATA } from './storage/types';
 import { soundCatalog } from './runtime/sounds';
 import { runScenario } from './runtime/run-scenario';
 import type { Scenario } from './runtime/scenario';
-import { loadAdventure, saveAdventure } from './adventure/files';
+import { openAdventure, saveAdventure } from './adventure/files';
 import type { Adventure } from './adventure/data';
 import { rehearse, type Rehearsal } from './adventure/play';
 const tests = new AntistaticProcessManager();
@@ -200,7 +200,7 @@ ipcMain.handle('showOpenDialog', (event, config) => {
   return dialog.showOpenDialog(config);
 });
 
-ipcMain.handle('openAdventure', (event, root) => loadAdventure(selectedRoot(event, root)));
+ipcMain.handle('openAdventure', (event, root) => openAdventure(selectedRoot(event, root)));
 ipcMain.handle('saveAdventure', (event, root, data: Adventure, revision: string, write: boolean) =>
   saveAdventure(selectedRoot(event, root), data, revision, write === true)
 );

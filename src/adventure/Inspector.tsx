@@ -1,8 +1,12 @@
+import { useState } from 'react';
+import { safeId, reservedEncounterIds } from './data';
+import { Numeric } from './Numeric';
 import { kindOf, type Project } from '../animator/project';
 import type { Adventure, Schema, Source, Variant } from './data';
 
 type Row = Record<string, unknown>;
 interface Props {
+  catalog?: Source['catalog'];
   schema: Source['schema'];
   data: Adventure;
   project: Project;
@@ -24,7 +28,41 @@ const describe = (entry: unknown) => {
       (r.x !== undefined ? [r.x, r.y].map((n) => (typeof n === 'number' ? n : '…')).join(', ') : '')
   );
 };
-export function Inspector({ schema, data, project, kind, value, set }: Props) {
+// Keep intermediate duplicate IDs out of the graph while a rename is in progress.
+function IdField({
+  path,
+  value,
+  ids,
+  change,
+}: {
+  path: string;
+  value: string;
+  ids: string[];
+  change: (s: string) => void;
+}) {
+  const [draft, set] = useState<string>();
+  return (
+    <>
+      <input
+        type="text"
+        aria-label={path}
+        value={draft ?? value}
+        aria-invalid={draft !== undefined}
+        onBlur={() => set(undefined)}
+        onChange={(e) => {
+          const id = e.target.value;
+          if (id !== value && (!safeId.test(id) || ids.includes(id))) set(id);
+          else {
+            set(undefined);
+            change(id);
+          }
+        }}
+      />
+      {draft !== undefined && <small>Enter a unique, valid ID.</small>}
+    </>
+  );
+}
+export function Inspector({ catalog, schema, data, project, kind, value, set }: Props) {
   const def = (s: Schema): Schema => (s.$ref ? schema.definitions[s.$ref.split('/').pop()!] : s);
   const variant = kind === 'variant' ? (value as Variant) : undefined;
   const base = project.pairs.find((p) => p.body.name === variant?.base);
@@ -36,6 +74,17 @@ export function Inspector({ schema, data, project, kind, value, set }: Props) {
           (p) => kindOf(p.body) === k && (k !== 'projectile' || p.body.projectileKind === 'shot')
         )
         .map((p) => p.body.name);
+    const abilityMoves = () =>
+      [
+        ...new Set(
+          project.pairs
+            .filter((p) => kindOf(p.body) === 'fighter')
+            .flatMap((p) => [
+              ...Object.keys(p.moves),
+              ...(p.body.itemGrip ? (catalog?.itemMoves ?? []) : []),
+            ])
+        ),
+      ].sort();
     switch (key) {
       case 'stage':
         return [...project.stages.values()].map((s) => s.name);
@@ -43,7 +92,9 @@ export function Inspector({ schema, data, project, kind, value, set }: Props) {
         return data.encounters.map((e) => e.id);
       case 'after':
       case 'requires':
-        return kind === 'node' ? data.campaign.nodes.map((n) => n.id) : undefined;
+        return kind === 'node'
+          ? data.campaign.nodes.filter((n) => n !== value).map((n) => n.id)
+          : undefined;
       case 'variants':
         return Object.keys(data.variants);
       case 'variant':
@@ -59,7 +110,12 @@ export function Inspector({ schema, data, project, kind, value, set }: Props) {
         return entities('item');
       case 'bone':
         return base?.body.hurtbubbles.filter((b) => b.prefab?.models).map((b) => b.name);
+      case 'phase':
+        return [...new Set(data.encounters.flatMap((e) => e.fight.phases?.map((p) => p.id) ?? []))];
+      case 'move':
+        return abilityMoves();
       case 'model':
+        if (catalog?.models) return catalog.models;
         return Array.from(
           new Set(
             project.pairs.flatMap(
@@ -69,6 +125,8 @@ export function Inspector({ schema, data, project, kind, value, set }: Props) {
           )
         );
       case 'name':
+        if (parent.type === 'sound') return catalog?.sounds;
+        if (parent.type === 'move') return abilityMoves();
         if (parent.type === 'shot') return entities('projectile');
         if (parent.type === 'equip' || path.includes('pickups')) return entities('item');
         if (parent.type === 'summon' || path.includes('npcs') || path.includes('ally'))
@@ -129,12 +187,11 @@ export function Inspector({ schema, data, project, kind, value, set }: Props) {
               <small>Easy · Normal · Hard {cells.length === 6 ? ' / Co-op ↓' : ''}</small>
               <div>
                 {cells.map((n, i) => (
-                  <input
+                  <Numeric
                     key={i}
-                    aria-label={path + ' ' + i}
-                    type="number"
+                    label={path + ' ' + i}
                     value={n}
-                    onChange={(e) => change({ scale: cells.with(i, Number(e.target.value)) })}
+                    change={(n) => change({ scale: cells.with(i, n) })}
                   />
                 ))}
               </div>
@@ -249,7 +306,12 @@ export function Inspector({ schema, data, project, kind, value, set }: Props) {
       return (
         <>
           {Object.entries(x.properties ?? {}).map(([k, sub]) => {
-            if (!Object.hasOwn(row, k) || sub.const !== undefined) return null;
+            if (
+              !Object.hasOwn(row, k) ||
+              sub.const !== undefined ||
+              (kind === 'campaign' && k === 'nodes')
+            )
+              return null;
             const next = path + '.' + k;
             const child = field(sub, row[k], k, next, (n) => change({ ...row, [k]: n }), row);
             const remove = !x.required?.includes(k) && (
@@ -315,6 +377,13 @@ export function Inspector({ schema, data, project, kind, value, set }: Props) {
           onChange={(e) => change(e.target.checked)}
         />
       );
+    if (path === 'node.id' || path === 'encounter.id') {
+      const ids =
+        path === 'node.id'
+          ? data.campaign.nodes.map((n) => n.id)
+          : [...reservedEncounterIds, ...data.encounters.map((e) => e.id)];
+      return <IdField path={path} value={String(v)} ids={ids} change={change} />;
+    }
     const choices = x.enum ?? names(key, parent, path);
     if (choices?.length)
       return (
@@ -325,16 +394,23 @@ export function Inspector({ schema, data, project, kind, value, set }: Props) {
           ))}
         </select>
       );
-    const number = x.type === 'number' || x.type === 'integer';
+    if (x.type === 'number' || x.type === 'integer')
+      return (
+        <Numeric
+          label={path}
+          step={x.type === 'integer' ? 1 : 'any'}
+          min={x.minimum}
+          max={x.maximum}
+          value={Number(v)}
+          change={change}
+        />
+      );
     return (
       <input
         aria-label={path}
-        type={number ? 'number' : 'text'}
-        step={x.type === 'integer' ? 1 : 'any'}
-        min={x.minimum}
-        max={x.maximum}
+        type="text"
         value={String(v)}
-        onChange={(e) => change(number ? Number(e.target.value) : e.target.value)}
+        onChange={(e) => change(e.target.value)}
       />
     );
   }

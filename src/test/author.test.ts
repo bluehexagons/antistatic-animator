@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { openAdventure } from '../adventure/files';
 import { author } from '../author';
 import { applyPatch, pointer } from '../animator/operations/document-patch';
 import { frameData } from '../animator/operations/frame-data';
@@ -603,9 +604,96 @@ it('previews and writes an adventure only against the same document and patch', 
   await expect(
     run('adventure', JSON.stringify([{ op: 'replace', path: '/version', value: 2 }]))
   ).rejects.toThrow(/version/);
+  writeFileSync(file, JSON.stringify({ ...archive, version: 2 }));
+  expect(() => openAdventure(root)).toThrow(/version/);
+  await expect(
+    run('adventure', JSON.stringify([{ op: 'replace', path: '/version', value: 1 }]))
+  ).resolves.toMatchObject({ ok: true });
   writeFileSync(file, raw + ' ');
   await expect(apply()).rejects.toThrow(/expect/);
   writeFileSync(file, raw);
   expect(await apply()).toMatchObject({ ok: true, written: true });
   expect(JSON.parse(readFileSync(file, 'utf8')).variants.heavy.moves.idle).toBe('idle');
+});
+
+it('checks adventure references against locally registered playable content without running the game', async () => {
+  const app = join(root, 'app');
+  const assets = join(app, 'assets');
+  const src = join(app, 'src/game');
+  for (const dir of [src, join(assets, 'models'), join(assets, 'audio')])
+    mkdirSync(dir, { recursive: true });
+  const roster = join(src, 'characters.ts');
+  writeFileSync(
+    roster,
+    "throw Error('never run project code'); export const characters: string[]=['Rig']"
+  );
+  const model = join(assets, 'models/cap.obj');
+  writeFileSync(model, 'o Cap\n');
+  writeFileSync(
+    join(assets, 'audio/sfx.jsonc'),
+    JSON.stringify({
+      sfx: {
+        click: { files: ['tap.ogg'] },
+        theme: { bus: 'music', files: ['title.ogg'] },
+      },
+    })
+  );
+  write(
+    'rig.json',
+    JSON.stringify({
+      ...rig,
+      itemGrip: { point: 0 },
+      hurtbubbles: [{ ...rig.hurtbubbles[0], prefab: { models: [{ name: 'Cap' }] } }],
+    })
+  );
+  const file = join(assets, 'adventure.json');
+  writeFileSync(
+    join(assets, 'adventure.schema.json'),
+    JSON.stringify({ type: 'object', definitions: { itemMove: { enum: ['grabItem'] } } })
+  );
+  const raw = JSON.stringify({
+    version: 1,
+    encounters: [
+      {
+        id: 'gate',
+        stage: 'Arena',
+        fight: {
+          goal: 'defeat',
+          fighters: [{ character: 'Rig', marked: true, variant: 'heavy' }],
+          phases: [{ id: 'red', damage: 20, abilities: ['dash'] }],
+        },
+      },
+    ],
+    campaign: { nodes: [{ id: 'start', encounter: 'gate', after: [] }] },
+    variants: { heavy: { base: 'Rig', attachments: [{ bone: 'body', model: 'Cap' }] } },
+    abilities: {
+      dash: {
+        on: 'start',
+        phase: 'red',
+        move: 'grabItem',
+        actions: [
+          { type: 'sound', name: 'click' },
+          { type: 'move', name: 'jab' },
+        ],
+      },
+    },
+  });
+  writeFileSync(file, raw);
+  expect(openAdventure(root).catalog).toMatchObject({
+    fighter: ['Rig'],
+    sounds: ['click'],
+    models: expect.arrayContaining(['Cap']),
+  });
+  await expect(run('adventure')).resolves.toMatchObject({ ok: true });
+  const edit = (path: string, value: string) =>
+    run('adventure', JSON.stringify([{ op: 'replace', path, value }]));
+  await expect(edit('/abilities/dash/phase', 'blue')).rejects.toThrow(/phase/);
+  await expect(edit('/abilities/dash/move', 'missing')).rejects.toThrow(/Unknown move/);
+  await expect(edit('/abilities/dash/actions/1/name', 'missing')).rejects.toThrow(/Unknown move/);
+  await expect(edit('/abilities/dash/actions/0/name', 'theme')).rejects.toThrow(/Unknown sound/);
+  writeFileSync(model, 'o LongHat\n');
+  await expect(run('adventure')).rejects.toThrow(/Unknown model/);
+  writeFileSync(roster, "export const characters = ['Other']");
+  await expect(run('adventure')).rejects.toThrow(/Unknown fighter/);
+  expect(readFileSync(file, 'utf8')).toBe(raw);
 });

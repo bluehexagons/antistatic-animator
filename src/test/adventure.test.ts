@@ -28,7 +28,7 @@ it('distinguishes branches from mandatory checkpoints', () => {
 });
 it('checks co-op cells, links and missing goals', () => {
   const project: Project = {
-    stages: new Map([['room', createStageDocument('Room')]]),
+    stages: new Map([['stages/room.json', createStageDocument('Room')]]),
     pairs: [],
     problems: [],
   };
@@ -53,6 +53,15 @@ it('checks co-op cells, links and missing goals', () => {
   expect(() => checkLinks(data, project)).toThrow(/targets/);
   data.encounters[0].fight.targets![0].enabled = 1;
   checkLinks(data, project);
+  for (const [file, order] of [
+    ['stages/template.json', -1],
+    ['stages/draft.jsonc', 0],
+  ] as const) {
+    const stage = { ...createStageDocument('Room'), order };
+    expect(() => checkLinks(data, { ...project, stages: new Map([[file, stage]]) })).toThrow(
+      /Unknown stage/
+    );
+  }
   data.campaign.nodes[0].after.push('a');
   expect(() => checkLinks(data, project)).toThrow(/unreachable/);
 });

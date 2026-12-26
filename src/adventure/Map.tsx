@@ -1,3 +1,4 @@
+import { Numeric } from './Numeric';
 import { useRef, useState } from 'react';
 import { kindOf, type Project } from '../animator/project';
 import { stagePointToWorld, mirroredCollision } from '../stage/view';
@@ -229,13 +230,13 @@ export function Placement({
               .join(' + ')}
             <label>
               Delay
-              <input
-                type="number"
+              <Numeric
                 min={0}
-                aria-label={'Wave ' + (i + 1) + ' delay'}
+                step={1}
+                label={'Wave ' + (i + 1) + ' delay'}
                 value={scaled(w.after ?? 0, index)}
-                onChange={(e) => {
-                  w.after = setCell(w.after ?? 0, index, +e.target.value);
+                change={(n) => {
+                  w.after = setCell(w.after ?? 0, index, n);
                   set(draft);
                 }}
               />

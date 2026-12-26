@@ -4,7 +4,7 @@ import { defineConfig } from 'rolldown';
 // The Electron main and preload bundles. Vite builds the renderer.
 const shared = {
   platform: 'node',
-  external: ['electron', 'electron-devtools-installer', 'jsonc-parser'],
+  external: ['electron', 'electron-devtools-installer', 'jsonc-parser', 'rolldown'],
   // The Node release inside the pinned Electron.
   transform: { target: 'node24' },
 };
