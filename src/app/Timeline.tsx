@@ -9,6 +9,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Animation, EntityData, Keyframe } from '../animator/types';
 import { objHas } from '../utils';
+import { frameData } from '../animator/operations/frame-data';
 import { cloneKeyframe } from '../animator/operations/keyframe-ops';
 import { mirrorAnimation } from '../animator/operations/mirror';
 import {
@@ -55,10 +56,8 @@ export const Timeline: React.FC<TimelineProps> = ({
 }) => {
   const hasKeyframes = animation.keyframes.length > 0;
   const lastPlayableKeyframe = Math.max(0, animation.keyframes.length - 2);
-  const total = useMemo(
-    () => animation.keyframes.slice(0, -1).reduce((s, k) => s + (k.duration ?? 0), 0),
-    [animation]
-  );
+  const { duration: total, hits } = useMemo(() => frameData(animation), [animation]);
+  const activeFrames = useMemo(() => new Set(hits.map((hit) => hit.keyframe)), [hits]);
 
   const modifiedFlags = useMemo(
     () => modifiedKeyframes(savedAnimation?.keyframes, animation.keyframes),
@@ -189,8 +188,8 @@ export const Timeline: React.FC<TimelineProps> = ({
     for (let i = 0; i < Math.min(keyframe, lastPlayableKeyframe + 1); i++) {
       f += animation.keyframes[i].duration ?? 0;
     }
-    return Math.floor(f + tick);
-  }, [keyframe, tick, animation.keyframes, lastPlayableKeyframe]);
+    return Math.min(total, Math.floor(f + tick) + 1);
+  }, [keyframe, tick, animation, lastPlayableKeyframe, total]);
 
   const step = (delta: number) => {
     const i = keyframe + delta;
@@ -402,7 +401,8 @@ export const Timeline: React.FC<TimelineProps> = ({
         {animation.keyframes.map((kf, i) => {
           const active = i === keyframe;
           const width = Math.max(70, Math.min(140, 64 + (kf.duration ?? 1) * 4));
-          const hasHits = objHas(kf, 'hitbubbles');
+          const hasHits = activeFrames.has(i);
+          const terminal = i === animation.keyframes.length - 1;
           const tween = (kf as { tween?: string }).tween;
           const modified = modifiedFlags[i];
           return (
@@ -413,7 +413,7 @@ export const Timeline: React.FC<TimelineProps> = ({
               role="group"
               tabIndex={0}
               aria-current={active ? 'step' : undefined}
-              aria-label={`Keyframe ${i}${active ? ', selected' : ''}, duration ${kf.duration ?? 0} frames. Press Enter or Space to select.`}
+              aria-label={`Keyframe ${i + 1}${active ? ', selected' : ''}, ${terminal ? 'destination pose' : 'duration ' + kf.duration + ' frames'}. Press Enter or Space to select.`}
               onClick={() => {
                 onKeyframeSelect(i);
                 onTickChange(0);
@@ -448,8 +448,17 @@ export const Timeline: React.FC<TimelineProps> = ({
                 <ThumbnailPreview character={character} animation={animation} keyframeIndex={i} />
               </div>
               <div className="kfMeta">
-                <span className="num">#{i}</span>
-                <span className="dur">{kf.duration ?? 0}f</span>
+                <span className="num">#{i + 1}</span>
+                <span
+                  className="dur"
+                  title={
+                    terminal
+                      ? 'Destination pose. Its duration is excluded from playback.'
+                      : undefined
+                  }
+                >
+                  {terminal ? 'end' : kf.duration + 'f'}
+                </span>
               </div>
               {active && (
                 <div className="kfActions">

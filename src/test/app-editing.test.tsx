@@ -138,6 +138,7 @@ afterEach(async () => {
   library.setBackend(null);
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it.each([
@@ -516,5 +517,175 @@ describe('open documents', () => {
     await click('Undo');
     await settle();
     expect(saved()).toEqual(animations());
+  });
+});
+
+describe('project and body authoring', () => {
+  const pilot = async () => {
+    project.files['pilot.json'] = JSON.stringify({
+      ...rig,
+      name: 'Pilot',
+      width: 10,
+      defaultAnimation: 'jab',
+      settings: { boost: 3 },
+    }).replace('"width":10', '"width": /* width */ 10');
+    const { idle, jab } = animations();
+    project.files['pilot_anim.json'] = JSON.stringify({
+      idle: { ...idle, transition: 'jab' },
+      jab: {
+        ...jab,
+        keyframes: [
+          ...jab.keyframes.slice(0, 1),
+          {
+            duration: 4,
+            start: 'rise',
+            hurtbubbles: pose(),
+            hitbubbles: [{ start: 1, damage: 3, radius: 2 }],
+          },
+          { duration: 1 },
+        ],
+      },
+    });
+    await act(async () => {
+      await library.refresh();
+    });
+  };
+  const input = (label: string, value: string) => act(async () => type(field(label), value));
+  const enter = () =>
+    act(async () => {
+      field('Search project').dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' })
+      );
+    });
+
+  it('filters, restores, undoes and saves only edited body values', async () => {
+    await pilot();
+    const moves = project.files['pilot_anim.json'];
+    const source = project.files['pilot.json'];
+    await click('pilot');
+    await input('Body width', '14');
+    await settle();
+    await click('Restore width');
+    expect(field('Body width').value).toBe('10');
+    expect(host.textContent).not.toContain('Save *');
+    await click('Undo');
+    expect(field('Body width').value).toBe('14');
+    await input('Filter body fields', 'boost');
+    expect(host.querySelector('[aria-label="Body width"]')).toBeNull();
+    await input('Body settings.boost', '9');
+    await click('Save *');
+    expect(project.files['pilot.json']).toBe(
+      source.replace('*/ 10', '*/ 14').replace('"boost":3', '"boost":9')
+    );
+    expect(project.files['pilot_anim.json']).toBe(moves);
+  });
+
+  it('blocks invalid edits and preserves an external change', async () => {
+    await pilot();
+    await click('pilot');
+    const source = project.files['pilot.json'];
+    const alert = vi.fn();
+    vi.stubGlobal('alert', alert);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await input('Body width', '-1');
+    await click('Save *');
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('positive'));
+    expect(project.files['pilot.json']).toBe(source);
+    await input('Body width', '14');
+    project.files['pilot.json'] = source + '\n';
+    await click('Save *');
+    expect(project.files['pilot.json']).toBe(source + '\n');
+  });
+
+  it('opens a callback from the keyboard, follows links and jumps to an active frame', async () => {
+    await pilot();
+    await press('k', { ctrlKey: true });
+    await input('Search project', 'pilot rise');
+    await enter();
+    expect(crumb()).toBe('jab');
+    const counters = () =>
+      [...host.querySelectorAll('.frameCounter strong')].map((e) => e.textContent);
+    expect(counters()).toEqual(['4', '2']);
+    await act(async () => host.querySelector<HTMLButtonElement>('.hitRange')!.click());
+    expect(counters()).toEqual(['5', '2']);
+    await act(async () => host.querySelector<HTMLButtonElement>('.moveLinks button')!.click());
+    expect(crumb()).toBe('idle');
+    await click('Find in project');
+    await input('Search project', 'arena main-platform');
+    await enter();
+    expect(host.querySelector('.crumbs')!.textContent).toContain('arena');
+    expect(button('main-platform').classList.contains('active')).toBe(true);
+  });
+
+  it('checks the live body from project search without discarding unsaved edits', async () => {
+    await pilot();
+    await click('pilot');
+    await input('Body defaultAnimation', 'gone');
+    await click('Find in project');
+    await click('Issues · 1');
+    expect(host.querySelector('[role=option]')!.textContent).toContain('gone');
+    await enter();
+    expect(field('Body defaultAnimation').value).toBe('gone');
+  });
+
+  it('renames a move, rewires both files, and undoes them together', async () => {
+    await pilot();
+    await click('pilot');
+    await click('jab');
+    await act(async () => {
+      const name = host.querySelector<HTMLInputElement>('#animation-name')!;
+      name.focus();
+      type(name, 'tap');
+      name.blur();
+    });
+    expect(crumb()).toBe('tap');
+    await click('Body *');
+    expect(field('Body defaultAnimation').value).toBe('tap');
+    await click('Undo');
+    expect(field('Body defaultAnimation').value).toBe('jab');
+    expect(crumb()).toBe('jab');
+    await click('Redo');
+    await click('Save *');
+    expect(project.files['pilot.json']).toContain('"defaultAnimation":"tap"');
+    expect(JSON.parse(project.files['pilot_anim.json']).idle.transition).toBe('tap');
+  });
+
+  it('detects a stale body before saving the other side of a rename', async () => {
+    await pilot();
+    await click('pilot');
+    await click('jab');
+    const moves = project.files['pilot_anim.json'];
+    await act(async () => {
+      const name = host.querySelector<HTMLInputElement>('#animation-name')!;
+      name.focus();
+      type(name, 'tap');
+      name.blur();
+    });
+    const alert = vi.fn();
+    vi.stubGlobal('alert', alert);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    project.files['pilot.json'] += '\n';
+    await click('Save *');
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('changed externally'));
+    expect(project.files['pilot_anim.json']).toBe(moves);
+  });
+
+  it('checks both destination names on disk before cloning', async () => {
+    project.files['sibling_anim.jsonc'] = '{}';
+    await input('New entity name', 'Sibling');
+    await click('Clone');
+    expect(project.files['sibling.json']).toBeUndefined();
+    expect(host.querySelector('.bodyEditor [role=status]')!.textContent).toContain(
+      'changed externally'
+    );
+  });
+
+  it('creates a saved pair without changing the open source', async () => {
+    await input('New entity name', 'Sibling');
+    await click('Clone');
+    expect(JSON.parse(project.files['sibling.json'])).toEqual({ ...rig, name: 'Sibling' });
+    expect(project.files['sibling_anim.json']).toBe(project.files['fixture_anim.json']);
+    expect(JSON.parse(project.files['fixture.json'])).toEqual(rig);
+    expect(host.querySelector('.bodyEditor [role=status]')!.textContent).toContain('Register');
   });
 });

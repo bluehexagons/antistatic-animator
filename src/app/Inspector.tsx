@@ -10,6 +10,8 @@ import { PropertiesEditor, type Obj } from './PropertiesEditor';
 import { BubbleEditor } from './BubbleEditor';
 import { HitbubbleEditor } from './HitbubbleEditor';
 import { ModelTransformEditor } from './ModelTransformEditor';
+import { frameData } from '../animator/operations/frame-data';
+import { moveLinks } from '../animator/operations/animation-map';
 import { lintAnimation } from '../animator/lint';
 import { valueSuggestions } from '../animator/constants';
 import { PresenceFlags } from '../animator/schema';
@@ -25,6 +27,9 @@ export interface InspectorProps {
   handlers: Record<string, string[]>;
   /** Other animations that name this one. */
   mentionedBy: string[];
+  required?: boolean;
+  onFollow?: (move: string) => void;
+  onJump?: (keyframe: number, tick: number) => void;
   /** Returns false when the name is taken. */
   onRenameAnimation: (name: string) => boolean;
   keyframe: number;
@@ -61,40 +66,6 @@ const Section: React.FC<SectionProps> = ({ title, count, defaultOpen = true, chi
   );
 };
 
-const calcStats = (animation: Animation) => {
-  const kfs = animation.keyframes;
-  let total = 0;
-  let windup = 0;
-  let backswing = 0;
-  let frame = 0;
-  let kfn = 0;
-  for (; kfn < kfs.length - 1; kfn++) {
-    if (objHas(kfs[kfn], 'hitbubbles')) break;
-    frame += kfs[kfn].duration ?? 0;
-    windup += kfs[kfn].duration ?? 0;
-  }
-  const hitTimings: string[] = [];
-  let lastHB = kfn;
-  for (; kfn < kfs.length - 1; kfn++) {
-    const kf = kfs[kfn];
-    frame += kf.duration ?? 0;
-    if (objHas(kf, 'hitbubbles')) {
-      lastHB = kfn;
-      hitTimings.push(`${frame - (kf.duration ?? 0) + 1}-${frame}`);
-    }
-  }
-  for (kfn = lastHB + 1; kfn < kfs.length - 1; kfn++) {
-    backswing += kfs[kfn].duration ?? 0;
-  }
-  for (let i = 0; i < kfs.length - 1; i++) total += kfs[i].duration ?? 0;
-  const hits = hitTimings.join(', ');
-  if (objHas(animation, 'iasa') && typeof animation.iasa === 'number') {
-    backswing -= animation.iasa;
-    total -= animation.iasa;
-  }
-  return { total, windup, hits, backswing };
-};
-
 const Stat: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
   <div
     style={{
@@ -117,6 +88,9 @@ export const Inspector: React.FC<InspectorProps> = ({
   animationNames,
   handlers,
   mentionedBy,
+  required,
+  onFollow,
+  onJump,
   onRenameAnimation,
   keyframe,
   selectedBubble,
@@ -128,7 +102,14 @@ export const Inspector: React.FC<InspectorProps> = ({
   const [nameError, setNameError] = useState('');
   useEffect(() => setNameError(''), [animationName]);
   const kf = animation.keyframes[keyframe];
-  const stats = calcStats(animation);
+  const stats = useMemo(() => frameData(animation), [animation]);
+  const outgoing = [
+    ...new Set(
+      moveLinks(animation)
+        .map((link) => link.target)
+        .filter((name) => name !== animationName && animationNames.includes(name))
+    ),
+  ];
   const hitCount = Array.isArray(kf?.hitbubbles)
     ? kf.hitbubbles.length
     : kf?.hitbubbles === true
@@ -166,7 +147,15 @@ export const Inspector: React.FC<InspectorProps> = ({
                 <span className="lintSev">
                   {iss.severity === 'error' ? '🛑' : iss.severity === 'warn' ? '⚠' : 'ℹ'}
                 </span>
-                {iss.keyframe >= 0 && <span className="lintKf">kf {iss.keyframe}</span>}
+                {iss.keyframe >= 0 && (
+                  <button
+                    type="button"
+                    className="lintKf moveLink"
+                    onClick={() => onJump?.(iss.keyframe, 0)}
+                  >
+                    KF {iss.keyframe + 1}
+                  </button>
+                )}
                 <span className="lintMsg">{iss.message}</span>
               </div>
             ))}
@@ -179,6 +168,7 @@ export const Inspector: React.FC<InspectorProps> = ({
           <input
             key={animationName}
             id="animation-name"
+            readOnly={required}
             type="text"
             spellCheck={false}
             defaultValue={animationName}
@@ -199,11 +189,33 @@ export const Inspector: React.FC<InspectorProps> = ({
             {nameError}
           </div>
         )}
-        {mentionedBy.length > 0 && (
-          <div className="stageHint" title={mentionedBy.join(', ')}>
-            Named by {mentionedBy.length} other animation{mentionedBy.length === 1 ? '' : 's'}.
-            Renaming does not change them, or names used in the game&apos;s code.
-          </div>
+        <div className="stageHint">
+          {required
+            ? 'This name is required by the game.'
+            : 'Renaming updates local move and body references. Check game code separately.'}
+        </div>
+        {(
+          [
+            ['From', mentionedBy],
+            ['To', outgoing],
+          ] as const
+        ).map(
+          ([title, names]) =>
+            names.length > 0 && (
+              <div className="moveLinks" key={title}>
+                <span>{title}</span>
+                {names.map((name) => (
+                  <button
+                    type="button"
+                    className="moveLink"
+                    key={name}
+                    onClick={() => onFollow?.(name)}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )
         )}
         <PropertiesEditor
           obj={animation as unknown as Obj}
@@ -212,15 +224,47 @@ export const Inspector: React.FC<InspectorProps> = ({
           onChange={onAnimationChange}
         />
       </Section>
-      <Section title="Stats">
-        <Stat label="duration" value={`${stats.total}f`} />
-        <Stat label="windup" value={`${stats.windup}f`} />
-        <Stat label="hits" value={stats.hits || '—'} />
-        <Stat label="backswing" value={`${stats.backswing}f`} />
+      <Section title="Frame data" count={stats.duration + 'f'}>
+        {stats.duration > 0 && stats.windows.length > 0 && (
+          <div className="activeRange" aria-hidden="true">
+            {stats.windows.map((w) => (
+              <span
+                key={w.first}
+                style={{
+                  left: (100 * (w.first - 1)) / stats.duration + '%',
+                  width: (100 * (w.last - w.first + 1)) / stats.duration + '%',
+                }}
+              />
+            ))}
+          </div>
+        )}
+        <Stat label="windup" value={stats.windup === null ? '—' : stats.windup + 'f'} />
+        <Stat label="recovery" value={stats.recovery === null ? '—' : stats.recovery + 'f'} />
+        {stats.interruptibleFrom !== null && (
+          <Stat label="interruptible from" value={'F' + stats.interruptibleFrom} />
+        )}
+        {stats.hits.map((hit) => (
+          <button
+            type="button"
+            className="hitRange"
+            key={hit.keyframe + '-' + hit.hit}
+            title={'Jump to frame ' + hit.first}
+            onClick={() => onJump?.(hit.keyframe, hit.tick)}
+          >
+            <strong>
+              F{hit.first}
+              {hit.last !== hit.first ? '–' + hit.last : ''}
+            </strong>
+            <span>
+              {hit.damage ?? 0} dmg{hit.condition ? ' · ' + hit.condition : ''}
+            </span>
+            <span>KF {hit.keyframe + 1}</span>
+          </button>
+        ))}
       </Section>
       {kf ? (
         <>
-          <Section title={`Keyframe #${keyframe}`}>
+          <Section title={`Keyframe #${keyframe + 1}`}>
             <PropertiesEditor
               obj={kf as unknown as Obj}
               isKeyframe

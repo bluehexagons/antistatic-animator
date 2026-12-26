@@ -9,12 +9,13 @@
  * copy.
  */
 
-import type { Animation, AnimationMap } from './types';
+import type { Animation, AnimationMap, EntityData } from './types';
 import type { StageDocument, StageSelection } from '../stage/types';
 
 const MAX_STEPS = 50;
 
 export interface Documents {
+  character: EntityData | null;
   parsed: AnimationMap | null;
   stage: StageDocument | null;
 }
@@ -35,7 +36,7 @@ export class EditHistory {
   private future: EditState[] = [];
   /** State before the step that is still collecting edits. */
   private open: EditState | null = null;
-  private saved: Documents = { parsed: null, stage: null };
+  private saved: Documents = { character: null, parsed: null, stage: null };
 
   get canUndo(): boolean {
     return this.open !== null || this.past.length > 0;
@@ -88,6 +89,7 @@ export class EditHistory {
     const parsed = state.parsed && mapAnimations(state.parsed, (animation) => this.copy(animation));
     return {
       parsed,
+      character: state.character && this.copy(state.character),
       animation: null,
       animationName: state.animationName,
       stage: state.stage && this.copy(state.stage),
@@ -114,6 +116,17 @@ export class EditHistory {
     );
   }
 
+  characterChanged(character: EntityData | null): boolean {
+    return (
+      (character ? this.copies.get(character) : null) !== this.saved.character &&
+      JSON.stringify(character) !== JSON.stringify(this.saved.character)
+    );
+  }
+
+  savedCharacter(): EntityData | null {
+    return this.saved.character;
+  }
+
   stageChanged(stage: StageDocument | null): boolean {
     return (stage ? this.copies.get(stage) : null) !== this.saved.stage;
   }
@@ -132,6 +145,7 @@ export class EditHistory {
     return {
       ...step,
       parsed,
+      character: step.character && this.live(step.character, state.character),
       animation: parsed?.[step.animationName] ?? null,
       stage: step.stage && this.live(step.stage, state.stage),
     };

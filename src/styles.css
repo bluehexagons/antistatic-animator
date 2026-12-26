@@ -69,7 +69,7 @@ button,
 }
 
 /* Fields share one look. :where() keeps it below any class rule. */
-:where(.sidebar, .inspector, .timeline)
+:where(.sidebar, .inspector, .timeline, .projectSearch)
   :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), select) {
   min-width: 0;
   padding: 3px 5px;
@@ -79,7 +79,7 @@ button,
   border-radius: 3px;
   font: 12px var(--font-mono);
 }
-:where(.sidebar, .inspector, .timeline) :where(input, select):focus {
+:where(.sidebar, .inspector, .timeline, .projectSearch) :where(input, select):focus {
   border-color: var(--accent);
 }
 :where(input[type='checkbox'], input[type='range']) {
@@ -367,7 +367,11 @@ button:not(:disabled):active,
   grid-column: 1 / -1;
 }
 .animationActions {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr auto 1fr;
+}
+.animationActions .btn {
+  padding-inline: 5px;
+  font-size: 11px;
 }
 
 .list {
@@ -2955,4 +2959,227 @@ button.btn.ghost:hover {
 
 .previewControls input[type='range'] {
   width: clamp(76px, 12vw, 150px);
+}
+
+/* Entity authoring */
+.entityInspector {
+  grid-area: inspector;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-1);
+}
+.entityInspector > .inspector {
+  flex: 1;
+}
+.entityInspector > .editorModeTabs {
+  padding-bottom: 8px;
+  border-left: 1px solid var(--border);
+}
+.bodyHead {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+}
+.bodyHead strong {
+  overflow-wrap: anywhere;
+}
+.changesOnly {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.bodyEditor details {
+  flex-shrink: 0;
+}
+.bodyEditor summary::before {
+  content: '▸';
+  color: var(--accent);
+  margin-right: 6px;
+}
+.bodyEditor details[open] summary::before {
+  content: '▾';
+}
+.bodyField {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 20px;
+  gap: 6px;
+  align-items: center;
+  color: var(--fg-dim);
+  font: 12px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.bodyField.modified {
+  color: var(--accent-warm);
+}
+.bodyField input[type='checkbox'] {
+  justify-self: start;
+}
+.bodyField .miniAction {
+  padding: 0;
+}
+.cloneLine,
+.moveLinks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.moveLinks {
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--fg-dim);
+}
+.moveLink,
+.hitRange {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 3px 6px;
+  cursor: pointer;
+  color: var(--fg);
+  font: 11px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.activeRange {
+  position: relative;
+  height: 6px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--bg-4);
+}
+.activeRange span {
+  position: absolute;
+  inset-block: 0;
+  background: var(--hit);
+}
+.hitRange {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 6px;
+  text-align: left;
+  padding: 6px;
+  color: var(--fg-dim);
+}
+.hitRange strong {
+  color: var(--accent-warm);
+}
+.projectButton {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 10px 0;
+  padding: 6px 8px;
+  color: var(--fg-dim);
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: 12px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.projectButton kbd {
+  font: 10px var(--font-mono);
+  white-space: nowrap;
+}
+.projectButton:hover,
+.moveLink:hover,
+.hitRange:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.projectSearch {
+  margin: auto;
+  inset: 0;
+  width: min(640px, 92vw);
+  height: min(550px, 78dvh);
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--fg);
+  background: var(--bg-1);
+  box-shadow: var(--shadow);
+}
+.projectSearch[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.projectSearch::backdrop {
+  background: rgba(10, 6, 4, 0.72);
+}
+.searchTop,
+.searchTools,
+.searchFoot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+.searchTop {
+  padding-bottom: 0;
+}
+.searchTop .filterInput {
+  font-size: 15px;
+  padding: 8px 10px;
+}
+.searchTools select {
+  padding: 5px 8px;
+}
+.searchTools .btn[aria-pressed='true'] {
+  color: var(--accent-warm);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.searchTools span {
+  margin-left: auto;
+}
+.searchResults {
+  overflow-y: auto;
+  border-block: 1px solid var(--border);
+  background: var(--bg-0);
+}
+.searchResults [role='option'] {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 78px minmax(0, 1fr) auto;
+  text-align: left;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 14px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.entityKind {
+  color: var(--accent);
+  font: 11px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.searchResults small {
+  display: block;
+  color: var(--fg-dim);
+  font-size: 12px;
+}
+.searchResults [role='option']:hover {
+  background: var(--bg-2);
+}
+.searchResults [aria-selected='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.searchFoot {
+  white-space: pre-wrap;
+  justify-content: space-between;
+  min-height: 48px;
 }

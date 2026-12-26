@@ -6,6 +6,17 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { ProjectSearch } from './ProjectSearch';
+import { BodyInspector } from './BodyInspector';
+import { clonePair } from '../animator/operations/clone-pair';
+import { assertRoundTrip } from '../animator/operations/document-patch';
+import {
+  bodyProblems,
+  dependencyProblems,
+  requiredMoves,
+  type SearchRow,
+} from '../animator/project';
+import { patchJson } from '../patch-json';
 import { AnimatorProvider, useAnimator } from '../animator/context/AnimatorContext';
 import { ErrorBoundary } from './ErrorBoundary';
 import { parseAnimationDocument, parseCharacterDocument } from '../animator/parsing';
@@ -21,6 +32,8 @@ import { detectCapabilities } from '../storage/types';
 import {
   addAnimation,
   animationsMentioning,
+  bodyLinks,
+  renameBodyLinks,
   defaultPose,
   freeAnimationName,
   removeAnimation,
@@ -84,6 +97,7 @@ const Shell: React.FC = () => {
     canUndo,
     canRedo,
     changedAnimations,
+    characterChanged,
     stageChanged,
     savedAnimation,
     checkpoint,
@@ -91,7 +105,7 @@ const Shell: React.FC = () => {
     commitDirectEdits,
   } = useAnimator();
   const charactersChanged = changedAnimations.size > 0;
-  const saveDirty = charactersChanged || stageChanged;
+  const saveDirty = charactersChanged || characterChanged || stageChanged;
   useLibrary(); // subscribe
   const modelSource = useModelSource();
   const imported = usePreviewCatalog(modelSource);
@@ -131,6 +145,31 @@ const Shell: React.FC = () => {
 
   // Active selection (derived from animator context)
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [findOpen, setFindOpen] = useState(false);
+  const [bodyOpen, setBodyOpen] = useState(false);
+  const bodies = useMemo(
+    () =>
+      library.files().flatMap(({ name, content }) => {
+        if (!isCharacterDataFile(name)) return [];
+        try {
+          return [parseCharacterDocument(content)];
+        } catch {
+          return [];
+        } // Search reports malformed files separately.
+      }),
+    [library.version]
+  );
+  const bodyIssues = useMemo(() => {
+    if (!state.character || !selectedFile) return [];
+    const body = state.character;
+    return [
+      ...bodyProblems(body, state.parsed ?? {}, selectedFile),
+      ...dependencyProblems(
+        { body, file: selectedFile, animFile: state.animFile, moves: {} },
+        bodies
+      ),
+    ];
+  }, [state.character, state.parsed, state.animFile, selectedFile, bodies]);
   const [selectedHitbubble, setSelectedHitbubble] = useState(-1);
 
   // Playback state
@@ -167,6 +206,7 @@ const Shell: React.FC = () => {
   const clearOpenFile = useCallback(() => {
     clearHistory();
     setSelectedFile(null);
+    setBodyOpen(false);
     setSelectedHitbubble(-1);
     setTick(0);
     setPlaying(false);
@@ -407,6 +447,7 @@ const Shell: React.FC = () => {
   const handleSelectAnimation = useCallback(
     (name: string) => {
       if (!state.parsed || !state.parsed[name]) return;
+      setBodyOpen(false);
       const animation = state.parsed[name];
       if (!Array.isArray(animation.keyframes)) {
         console.error(`animation "${name}" has no keyframes array`);
@@ -421,6 +462,7 @@ const Shell: React.FC = () => {
   /** Replace the animation list as one undo step, then open `name` in it. */
   const editAnimationList = useCallback(
     (parsed: AnimationMap, name: string) => {
+      setBodyOpen(false);
       // Report the edit first: undo restores the selection held before it.
       dispatch({ type: 'SET_PARSED', payload: parsed, history: true });
       dispatch({ type: 'SET_ANIMATION', payload: { animation: parsed[name] ?? null, name } });
@@ -449,6 +491,20 @@ const Shell: React.FC = () => {
   const handleDeleteAnimation = useCallback(() => {
     const { parsed, animation, animationName } = state;
     if (!parsed || !animation) return;
+    const references = animationsMentioning(parsed, animationName);
+    if (state.character)
+      references.push(
+        ...bodyLinks(state.character)
+          .filter((link) => link.target === animationName)
+          .map((link) => link.field)
+      );
+    if (
+      references.length &&
+      !confirm(
+        'Delete ' + animationName + '? This leaves references in ' + references.join(', ') + '.'
+      )
+    )
+      return;
     const index = animationList.indexOf(animationName);
     const next = animationList[index + 1] ?? animationList[index - 1] ?? '';
     editAnimationList(removeAnimation(parsed, animationName), next);
@@ -457,11 +513,16 @@ const Shell: React.FC = () => {
   const handleRenameAnimation = useCallback(
     (name: string): boolean => {
       const { parsed, animationName } = state;
-      if (!parsed || Object.hasOwn(parsed, name)) return false;
-      editAnimationList(renameAnimation(parsed, animationName, name), name);
+      if (!parsed || !state.character || Object.hasOwn(parsed, name) || name === '__proto__')
+        return false;
+      const renamed = renameAnimation(parsed, animationName, name);
+      const body = renameBodyLinks(state.character, animationName, name);
+      if (body !== state.character)
+        dispatch({ type: 'SET_CHARACTER', payload: body, history: true });
+      editAnimationList(renamed, name);
       return true;
     },
-    [editAnimationList, state]
+    [dispatch, editAnimationList, state]
   );
 
   const mentionedBy = useMemo(
@@ -577,9 +638,26 @@ const Shell: React.FC = () => {
     }
     const documents = checkpoint();
     // Save every document with changes, or the one showing when none has any.
-    const saveStage = stageChanged || (!charactersChanged && mode === 'stage');
-    const saveCharacter = charactersChanged || (!stageChanged && mode === 'character');
+    const saveStage = stageChanged || (!characterChanged && !charactersChanged && mode === 'stage');
+    const saveCharacter =
+      charactersChanged || (!characterChanged && !stageChanged && mode === 'character');
     try {
+      if (characterChanged && bodyIssues.length)
+        throw new Error(bodyIssues.map((issue) => issue.path + ' ' + issue.message).join('\n'));
+      const version = library.backendVersion;
+      const checkSource = () => {
+        if (version !== library.backendVersion) throw new Error('Source changed while saving');
+      };
+      let bodyText: string | undefined;
+      if (characterChanged && selectedFile && documents.character) {
+        const source = library.get(selectedFile);
+        if (!source) throw new Error('Body file unavailable');
+        bodyText = patchJson(source, parseCharacterDocument(source), documents.character);
+        assertRoundTrip(bodyText, documents.character);
+        if (state.animFile && library.has(state.animFile))
+          await library.verifySources([selectedFile, state.animFile]);
+        checkSource();
+      }
       if (saveStage && state.stageFile && documents.stage) {
         const issues = validateStageDocument(documents.stage);
         if (issues.length > 0) {
@@ -591,11 +669,18 @@ const Shell: React.FC = () => {
           state.stageFile,
           renderStageFile(library.get(state.stageFile), documents.stage)
         );
+        checkSource();
         markSaved({ stage: documents.stage });
       }
       if (saveCharacter && state.animFile && documents.parsed) {
         await saveFile(state.animFile, documents.parsed);
+        checkSource();
         markSaved({ parsed: documents.parsed });
+      }
+      if (bodyText && selectedFile && documents.character) {
+        await library.save(selectedFile, bodyText);
+        checkSource();
+        markSaved({ character: documents.character });
       }
     } catch (err) {
       if (err instanceof StorageConflictError) {
@@ -606,6 +691,9 @@ const Shell: React.FC = () => {
     }
   }, [
     charactersChanged,
+    characterChanged,
+    bodyIssues,
+    selectedFile,
     checkpoint,
     externalChange,
     markSaved,
@@ -619,7 +707,8 @@ const Shell: React.FC = () => {
     if (!liveSync || !liveSyncAvailable || !saveDirty || externalChange) return;
     // Keep incomplete stage edits in the editor; Issues explains them without
     // interrupting every keystroke with an autosave error dialog.
-    if (stageChanged && stageIssues.length > 0) return;
+    if ((stageChanged && stageIssues.length > 0) || (characterChanged && bodyIssues.length > 0))
+      return;
     const timer = setTimeout(() => void handleSave(), 250);
     return () => clearTimeout(timer);
   }, [
@@ -631,6 +720,9 @@ const Shell: React.FC = () => {
     stageChanged,
     stageIssues,
     // Each further edit restarts the delay.
+    characterChanged,
+    bodyIssues,
+    state.character,
     state.parsed,
     state.stage,
   ]);
@@ -944,9 +1036,11 @@ const Shell: React.FC = () => {
       {
         onEdited: commitDirectEdits,
         saveAnimations: async (animFile, parsed) => {
+          const source = library.backendVersion;
           commitDirectEdits();
           const documents = checkpoint();
           await saveFile(animFile, documents.parsed ?? parsed);
+          if (source !== library.backendVersion) throw new Error('Source changed while saving');
           markSaved({ parsed: documents.parsed });
         },
       }
@@ -966,6 +1060,11 @@ const Shell: React.FC = () => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = stateRef.current;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && library.ready) {
+        e.preventDefault();
+        setFindOpen(true);
+        return;
+      }
       // Save works everywhere (incl. while editing a field): commit the
       // focused input first by blurring it, then save. Always preventDefault
       // so the browser's "save page" dialog never appears.
@@ -1004,6 +1103,57 @@ const Shell: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [mode]);
 
+  const jumpTo = (row: SearchRow) => {
+    if (!library.has(row.file)) return false;
+    if (row.kind === 'stage') {
+      if (row.file !== state.stageFile && !confirmDiscardChanges()) return false;
+      if (row.file !== state.stageFile && !openStageFile(row.file)) return false;
+      if (row.selection) dispatch({ type: 'SET_STAGE_SELECTION', payload: row.selection });
+      setMode('stage');
+    } else {
+      if (!isCharacterDataFile(row.file)) return false;
+      if (row.file !== selectedFile && !confirmDiscardChanges()) return false;
+      const moves = row.file === selectedFile ? state.parsed : openCharacterFile(row.file);
+      const animation = moves && row.move && Object.hasOwn(moves, row.move) && moves[row.move];
+      setMode('character');
+      setBodyOpen(!animation);
+      if (animation && row.move) {
+        dispatch({ type: 'SET_ANIMATION', payload: { animation, name: row.move } });
+        onKeyframeSelect(Math.max(0, row.keyframe ?? 0));
+        setTick(0);
+        setPlaying(false);
+      }
+    }
+    setPreviewName('');
+    return true;
+  };
+
+  const cloneEntity = async (name: string) => {
+    if (!selectedFile || !state.animFile || saveDirty || externalChange)
+      throw new Error('Save or reload the current files before cloning.');
+    const files = new Map(library.files().map((f) => [f.name, f.content]));
+    const copy = clonePair(files, selectedFile, state.animFile, name);
+    const version = library.backendVersion;
+    await library.verifySources([selectedFile, state.animFile], [copy.file, copy.animFile]);
+    if (version !== library.backendVersion) throw new Error('Source changed before cloning.');
+    await library.save(copy.file, copy.text);
+    if (version !== library.backendVersion)
+      throw new Error('Source changed after copying the body.');
+    try {
+      await library.save(copy.animFile, copy.moves);
+    } catch (error) {
+      throw new Error(
+        'Created ' + copy.file + ' but could not create ' + copy.animFile + '. ' + String(error)
+      );
+    }
+    return (
+      'Created ' + copy.file + ' and ' + copy.animFile + '. Register in ' + copy.registration + '.'
+    );
+  };
+
+  const required = state.character
+    ? requiredMoves(state.character).includes(state.animationName)
+    : false;
   // Empty / loading states
   const hasAnimation = !!state.animation && !!state.character;
   const hasStage = !!state.stage && !!state.stageFile;
@@ -1049,7 +1199,18 @@ const Shell: React.FC = () => {
         onOpenGameTools={() => setShowGameTools(true)}
       />
 
+      {findOpen && (
+        <ErrorBoundary label="Project search">
+          <ProjectSearch
+            selectedFile={selectedFile}
+            onClose={() => setFindOpen(false)}
+            onSelect={jumpTo}
+          />
+        </ErrorBoundary>
+      )}
       <Sidebar
+        onSearch={library.ready ? () => setFindOpen(true) : undefined}
+        required={required}
         mode={mode}
         onModeChange={(next) => {
           setPreviewName('');
@@ -1346,24 +1507,63 @@ const Shell: React.FC = () => {
             onChange={onStageChange}
           />
         </ErrorBoundary>
-      ) : mode === 'character' && hasAnimation && state.character && state.animation ? (
-        <ErrorBoundary label="Inspector">
-          <Inspector
-            character={state.character}
-            animation={state.animation}
-            animationName={state.animationName}
-            animationNames={animationList}
-            handlers={handlers}
-            mentionedBy={mentionedBy}
-            onRenameAnimation={handleRenameAnimation}
-            keyframe={state.keyframe}
-            selectedBubble={state.selectedBubble}
-            onSelectBubble={onSelectBubble}
-            selectedHitbubble={selectedHitbubble}
-            onSelectHitbubble={setSelectedHitbubble}
-            onAnimationChange={onAnimationChange}
-          />
-        </ErrorBoundary>
+      ) : mode === 'character' && state.character && selectedFile ? (
+        <div className="entityInspector">
+          <div className="editorModeTabs">
+            <button
+              type="button"
+              disabled={!state.animation}
+              className={!bodyOpen && state.animation ? 'active' : ''}
+              aria-pressed={Boolean(!bodyOpen && state.animation)}
+              onClick={() => setBodyOpen(false)}
+            >
+              Move
+            </button>
+            <button
+              type="button"
+              className={bodyOpen || !state.animation ? 'active' : ''}
+              aria-pressed={bodyOpen || !state.animation}
+              onClick={() => setBodyOpen(true)}
+            >
+              Body{characterChanged ? ' *' : ''}
+            </button>
+          </div>
+          {bodyOpen || !state.animation ? (
+            <ErrorBoundary label="Body inspector">
+              <BodyInspector
+                key={selectedFile}
+                file={selectedFile}
+                issues={bodyIssues}
+                onClone={library.canSave ? cloneEntity : undefined}
+              />
+            </ErrorBoundary>
+          ) : (
+            <ErrorBoundary label="Inspector">
+              <Inspector
+                character={state.character}
+                animation={state.animation}
+                animationName={state.animationName}
+                animationNames={animationList}
+                handlers={handlers}
+                mentionedBy={mentionedBy}
+                required={required}
+                onFollow={handleSelectAnimation}
+                onJump={(index, tick) => {
+                  setPlaying(false);
+                  onKeyframeSelect(index);
+                  setTick(tick);
+                }}
+                onRenameAnimation={handleRenameAnimation}
+                keyframe={state.keyframe}
+                selectedBubble={state.selectedBubble}
+                onSelectBubble={onSelectBubble}
+                selectedHitbubble={selectedHitbubble}
+                onSelectHitbubble={setSelectedHitbubble}
+                onAnimationChange={onAnimationChange}
+              />
+            </ErrorBoundary>
+          )}
+        </div>
       ) : (
         <aside className="inspector">
           <div className="section">

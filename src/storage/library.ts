@@ -113,6 +113,29 @@ export class Library {
     return this.cache.get(name);
   }
 
+  /** Check the entire source pair before the first write. Each save also checks at commit. */
+  async verifySources(names: string[], creating: string[] = []): Promise<void> {
+    const { backend, backendGeneration } = this;
+    if (!backend?.canSave) return;
+    if (creating.length) {
+      const existing = await backend.list();
+      for (const name of creating) {
+        const stem = name.toLowerCase().replace(/\.jsonc?$/, '');
+        if (existing.some((file) => file.toLowerCase().replace(/\.jsonc?$/, '') === stem))
+          throw new StorageConflictError(name);
+      }
+    }
+    for (const name of names) {
+      const expected = this.cache.get(name);
+      if (expected === undefined) throw new StorageConflictError(name);
+      const current = await backend.read(name);
+      if (current !== expected || this.cache.get(name) !== expected)
+        throw new StorageConflictError(name);
+    }
+    if (this.backendGeneration !== backendGeneration)
+      throw new Error('Source changed while saving');
+  }
+
   /** Update local cache; persistence depends on the backend. */
   async save(name: string, content: string): Promise<void> {
     const backend = this.backend;

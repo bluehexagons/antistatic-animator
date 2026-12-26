@@ -18,7 +18,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Animation, EntityData, Hitbubble } from '../animator/types';
-import { objHas } from '../utils';
+import { hitActive } from '../animator/operations/frame-data';
 import { pickPoint } from '../animator/rendering/bubble-finder';
 import {
   bubbleLabels,
@@ -200,9 +200,9 @@ export const StageViewer: React.FC<StageViewerProps> = ({
     models.push(...heldItemModels(heldItem, character, drawnPose, part, source.surface));
 
   const hitbubbles = useMemo<Hitbubble[] | null>(() => {
-    if (!kf || !objHas(kf, 'hitbubbles')) return null;
+    if (!kf) return null;
     return hitbubblesForKeyframe(animation, keyframe);
-  }, [kf, keyframe, animation.keyframes]);
+  }, [kf, keyframe, animation]);
 
   // Group nudge: arrows/WASD move every group member. Only active for multi-
   // selections so it doesn't double up with BubbleEditor's single-bubble nudge.
@@ -239,6 +239,12 @@ export const StageViewer: React.FC<StageViewerProps> = ({
       let best = -1;
       let bestDist = Infinity;
       for (let i = 0; i < hitbubbles.length; i++) {
+        if (
+          !Array.isArray(kf?.hitbubbles) ||
+          i >= kf.hitbubbles.length ||
+          !hitActive(hitbubbles[i], kf.duration, tick)
+        )
+          continue;
         const resolved = resolveHitbubble(hitbubbles[i], character, drawnPose);
         const r = (hitbubbles[i].radius ?? 0) * radii.hit;
         const d2 = (worldX - resolved.x) ** 2 + (worldY - resolved.y) ** 2;
@@ -249,7 +255,7 @@ export const StageViewer: React.FC<StageViewerProps> = ({
       }
       return best;
     },
-    [hitbubbles, character, drawnPose, showHitboxes, radii]
+    [hitbubbles, character, drawnPose, showHitboxes, radii, kf, tick]
   );
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -736,11 +742,7 @@ export const StageViewer: React.FC<StageViewerProps> = ({
     const pose = drawnPose;
     return hitbubbles
       .map((hb, index) => ({ hb, index }))
-      .filter(({ hb }) => {
-        const start = hb.start ?? 0;
-        const end = hb.end || (kf?.duration ?? 0);
-        return tick >= start && tick < end;
-      })
+      .filter(({ hb }) => hitActive(hb, kf?.duration ?? 0, tick))
       .map(({ hb, index: i }) => {
         const resolved = resolveHitbubble(hb, character, pose, priorPose, keyframe, tick);
         const cx = toSvgX(resolved.x);

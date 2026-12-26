@@ -22,14 +22,13 @@ export interface CameraState {
 }
 
 export interface AppState extends EditState {
-  character: EntityData | null;
   animFile: string;
   stageFile: string;
   camera: CameraState;
 }
 
 export type AppAction =
-  | { type: 'SET_CHARACTER'; payload: EntityData | null }
+  | { type: 'SET_CHARACTER'; payload: EntityData | null; history?: boolean }
   | { type: 'SET_PARSED'; payload: AnimationMap | null; history?: boolean }
   | { type: 'SET_ANIM_FILE'; payload: string }
   | { type: 'SET_STAGE'; payload: StageDocument | null; history?: boolean }
@@ -55,7 +54,10 @@ export type AppAction =
 /** Only actual document edits belong in undo history; loading and navigation do not. */
 export const isUndoTracked = (action: AppAction): boolean =>
   (action.type === 'SET_ANIMATION' && action.payload.updateParsed === true) ||
-  ((action.type === 'SET_STAGE' || action.type === 'SET_PARSED') && action.history === true);
+  ((action.type === 'SET_STAGE' ||
+    action.type === 'SET_PARSED' ||
+    action.type === 'SET_CHARACTER') &&
+    action.history === true);
 
 const initialState: AppState = {
   character: null,
@@ -148,6 +150,8 @@ export interface AnimatorContextType {
   /** Names of animations with unsaved changes. */
   changedAnimations: ReadonlySet<string>;
   stageChanged: boolean;
+  characterChanged: boolean;
+  savedCharacter: EntityData | null;
   /** The open animation as it was last loaded or saved. */
   savedAnimation: Animation | undefined;
   /** Copies of the current documents, which edits made during a save cannot reach. */
@@ -193,13 +197,22 @@ export const AnimatorProvider: React.FC<AnimatorProviderProps> = ({ children }) 
         timer.current = setTimeout(endStep, BATCH_MS);
         return;
       }
-      const opens = action.type === 'SET_PARSED' || action.type === 'SET_STAGE';
+      const opens =
+        action.type === 'SET_PARSED' ||
+        action.type === 'SET_STAGE' ||
+        action.type === 'SET_CHARACTER';
       // Edits to another animation or document are always a separate step.
       if (opens || action.type === 'SET_ANIMATION') endStep();
       apply(appReducer(latest.current, action));
       if (opens) {
-        const { parsed, stage } = history.snapshot(latest.current);
-        history.markSaved(action.type === 'SET_PARSED' ? { parsed } : { stage });
+        const { parsed, stage, character } = history.snapshot(latest.current);
+        history.markSaved(
+          action.type === 'SET_PARSED'
+            ? { parsed }
+            : action.type === 'SET_CHARACTER'
+              ? { character }
+              : { stage }
+        );
       }
     },
     [apply, endStep, history]
@@ -225,8 +238,8 @@ export const AnimatorProvider: React.FC<AnimatorProviderProps> = ({ children }) 
 
   const checkpoint = useCallback((): Documents => {
     endStep();
-    const { parsed, stage } = history.snapshot(latest.current);
-    return { parsed, stage };
+    const { parsed, stage, character } = history.snapshot(latest.current);
+    return { parsed, stage, character };
   }, [endStep, history]);
 
   const markSaved = useCallback(
@@ -262,6 +275,8 @@ export const AnimatorProvider: React.FC<AnimatorProviderProps> = ({ children }) 
         canRedo: history.canRedo,
         changedAnimations,
         stageChanged: history.stageChanged(state.stage),
+        characterChanged: history.characterChanged(state.character),
+        savedCharacter: history.savedCharacter(),
         savedAnimation: history.savedAnimation(state.animationName),
         checkpoint,
         markSaved,

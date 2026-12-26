@@ -11,6 +11,8 @@ export type EditorMode = 'character' | 'stage';
 
 export interface SidebarProps {
   mode: EditorMode;
+  onSearch?: () => void;
+  required?: boolean;
   onModeChange: (mode: EditorMode) => void;
   /** Available character files (basenames). */
   files: string[];
@@ -67,6 +69,8 @@ const ListItem: React.FC<{
 
 export const Sidebar: React.FC<SidebarProps> = ({
   mode,
+  onSearch,
+  required,
   onModeChange,
   files,
   selectedFile,
@@ -144,6 +148,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           Stages
         </button>
       </div>
+      {onSearch && (
+        <button
+          type="button"
+          className="projectButton"
+          aria-label="Find in project"
+          aria-keyshortcuts="Control+k Meta+k"
+          onClick={onSearch}
+        >
+          Find in project <kbd>⌘ / Ctrl K</kbd>
+        </button>
+      )}
       <div className="sidebarSection sidebarFiles">
         <div className="sidebarHeading sidebarHeadingRow">
           <span>{mode === 'stage' ? 'Stage files' : 'Characters'}</span>
@@ -263,7 +278,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               className="btn ghost"
-              disabled={!selectedAnimation}
+              disabled={!selectedAnimation || required}
+              title={required ? 'Required by the game' : undefined}
               onClick={onDeleteAnimation}
             >
               Delete
