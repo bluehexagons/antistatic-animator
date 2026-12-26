@@ -75,6 +75,9 @@ describe('Antistatic launch helpers', () => {
           writeFileSync('game-stopped', 'orderly');
           process.disconnect();
         });
+        process.send({type:'unrelated'});
+        if(process.env.ANTISTATIC_ANIMATOR==='1')
+          process.send({type:'animator-reload',report:{target:'Rig',status:'applied',frame:31,slotCleared:true}});
         writeFileSync('launched.json', JSON.stringify({ execPath: process.execPath, args: process.argv.slice(2) }));
       `
       );
@@ -90,7 +93,17 @@ describe('Antistatic launch helpers', () => {
         });
       `
       );
-      await manager.launchGame(root);
+      const reload = vi.fn();
+      await manager.launchGame(root, undefined, reload);
+      await vi.waitFor(() =>
+        expect(reload).toHaveBeenCalledWith({
+          target: 'Rig',
+          status: 'applied',
+          frame: 31,
+          slotCleared: true,
+        })
+      );
+      expect(reload).toHaveBeenCalledTimes(1);
       await vi.waitFor(() =>
         expect(JSON.parse(readFileSync(join(root, 'launched.json'), 'utf8')).args).toEqual([])
       );
