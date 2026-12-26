@@ -4,7 +4,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { keyframePose } from '../animator/operations/interpolate';
+import { interpolatedPose, keyframePose } from '../animator/operations/interpolate';
 import { radiusScales } from '../animator/rendering/character-info';
 import type { Animation, EntityData } from '../animator/types';
 
@@ -19,7 +19,10 @@ export const ThumbnailPreview: React.FC<ThumbnailPreviewProps> = ({
   animation,
   keyframeIndex,
 }) => {
-  const hb = keyframePose(animation, keyframeIndex);
+  const hb = useMemo(
+    () => keyframePose(animation, keyframeIndex) ?? interpolatedPose(animation, keyframeIndex, 0),
+    [animation, keyframeIndex]
+  );
   const { hurt } = radiusScales(character);
 
   const view = useMemo(() => {
@@ -52,7 +55,14 @@ export const ThumbnailPreview: React.FC<ThumbnailPreviewProps> = ({
     return (
       <svg width="100%" height="100%" viewBox="0 0 100 60" aria-hidden="true">
         <rect width="100" height="60" fill="transparent" />
-        <text x="50" y="30" textAnchor="middle" fill="#6b7383" fontSize="8" fontFamily="monospace">
+        <text
+          x="50"
+          y="30"
+          textAnchor="middle"
+          fill="var(--fg-mute)"
+          fontSize="8"
+          fontFamily="monospace"
+        >
           empty
         </text>
       </svg>

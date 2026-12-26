@@ -465,9 +465,9 @@ export const StageSceneViewer: React.FC<StageSceneViewerProps> = ({
             <path
               d={`M ${50 * camera.scale} 0 L 0 0 0 ${50 * camera.scale}`}
               fill="none"
-              stroke="var(--accent)"
+              stroke="var(--fg-dim)"
               strokeWidth="1"
-              strokeOpacity="0.12"
+              strokeOpacity="0.16"
             />
           </pattern>
         </defs>

@@ -473,7 +473,13 @@ export const StageViewer: React.FC<StageViewerProps> = ({
           y1={0}
           x2={x}
           y2={h}
-          stroke={i === 0 ? '#3d475a' : i % major === 0 ? '#252b36' : '#1d2129'}
+          stroke={
+            i === 0
+              ? 'var(--grid-axis)'
+              : i % major === 0
+                ? 'var(--grid-major)'
+                : 'var(--grid-minor)'
+          }
           strokeWidth={i === 0 ? 1 : 0.5}
         />
       );
@@ -487,7 +493,13 @@ export const StageViewer: React.FC<StageViewerProps> = ({
           y1={y}
           x2={w}
           y2={y}
-          stroke={i === 0 ? '#3d475a' : i % major === 0 ? '#252b36' : '#1d2129'}
+          stroke={
+            i === 0
+              ? 'var(--grid-axis)'
+              : i % major === 0
+                ? 'var(--grid-major)'
+                : 'var(--grid-minor)'
+          }
           strokeWidth={i === 0 ? 1 : 0.5}
         />
       );

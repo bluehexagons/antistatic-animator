@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { Icon } from './Icon';
 import { detectCapabilities } from '../storage/types';
 import type { ExampleProject } from '../examples';
 import type { GameSource } from '../runtime/game-source';
@@ -34,10 +35,25 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
   const caps = detectCapabilities();
   const [showExamples, setShowExamples] = React.useState(Boolean(activeSource));
 
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  React.useLayoutEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
   return (
-    <div
+    <dialog
+      ref={dialog}
       className="sourcePicker"
-      role="dialog"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose?.();
+      }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if ((event.ctrlKey || event.metaKey) && ['k', 's'].includes(event.key.toLowerCase()))
+          event.preventDefault();
+      }}
       aria-modal="true"
       aria-labelledby="source-picker-title"
     >
@@ -53,6 +69,7 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
             .filter(({ root }) => root !== activeSource)
             .map(({ root, kind }) => (
               <button className="sourceOption" key={root} onClick={() => onElectron(root)}>
+                <Icon name="project" size={20} />
                 <span className="text">
                   <strong>Open detected {kind === 'checkout' ? 'checkout' : 'installation'}</strong>
                   <small>{root}</small>
@@ -65,9 +82,7 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
               onClick={() => onElectron()}
               aria-label="Open game directory"
             >
-              <span className="icon" aria-hidden="true">
-                📁
-              </span>
+              <Icon name="folder" size={20} />
               <span className="text">
                 <strong>Browse for Antistatic…</strong>
                 <small>
@@ -78,9 +93,7 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
           )}
           {caps.hasFsAccess && !caps.hasElectron && (
             <button className="sourceOption" onClick={onFsAccess} aria-label="Pick a folder">
-              <span className="icon" aria-hidden="true">
-                📁
-              </span>
+              <Icon name="folder" size={20} />
               <span className="text">
                 <strong>Open game folder…</strong>
                 <small>
@@ -91,6 +104,7 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
           )}
           {onUploadFolder && (
             <button className="sourceOption" onClick={onUploadFolder}>
+              <Icon name="files" size={20} />
               <span className="text">
                 <strong>Import a folder…</strong>
                 <small>Load the game’s files and models locally. Save edits as downloads.</small>
@@ -98,9 +112,7 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
             </button>
           )}
           <button className="sourceOption" onClick={onUpload} aria-label="Upload files">
-            <span className="icon" aria-hidden="true">
-              📥
-            </span>
+            <Icon name="import" size={20} />
             <span className="text">
               <strong>Import loose files…</strong>
               <small>
@@ -116,9 +128,7 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
             aria-expanded={showExamples}
             aria-controls="example-options"
           >
-            <span className="icon" aria-hidden="true">
-              ✨
-            </span>
+            <Icon name="examples" size={20} />
             <span className="text">
               <strong>Try examples</strong>
               <small>Explore a character and stage workspace without a game checkout.</small>
@@ -147,6 +157,6 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
           </button>
         )}
       </div>
-    </div>
+    </dialog>
   );
 };

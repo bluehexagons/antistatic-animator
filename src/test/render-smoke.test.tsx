@@ -84,6 +84,21 @@ const animation: Animation = {
 const noop = () => {};
 
 describe('render smoke', () => {
+  it('shows the first playable pose for a tween without an authored pose', () => {
+    const end = pose.map((value, i) => (i % 4 === 0 ? value + 16 : value));
+    const tween: Animation = {
+      keyframes: [
+        { duration: 1, hurtbubbles: pose },
+        { duration: 2 },
+        { duration: 1, hurtbubbles: end },
+      ],
+    };
+    const preview = renderToStaticMarkup(
+      <ThumbnailPreview character={character} animation={tween} keyframeIndex={1} />
+    );
+    expect(preview).toContain('x1="23"');
+    expect(preview).not.toContain('empty');
+  });
   it('shows a repeated pose in the timeline and identifies it in the inspector', () => {
     const held: Animation = {
       keyframes: [

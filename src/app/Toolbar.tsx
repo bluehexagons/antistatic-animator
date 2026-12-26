@@ -3,6 +3,7 @@
  */
 
 import React from 'react';
+import { Icon } from './Icon';
 import type { EditorMode } from './Sidebar';
 
 export interface ToolbarProps {
@@ -102,10 +103,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onPlaytest,
   onOpenGameTools,
 }) => {
-  const toggleStyle = (on: boolean, color = 'var(--accent)') => ({
-    background: on ? 'var(--accent-soft)' : undefined,
-    color: on ? color : undefined,
-  });
   return (
     <header className="toolbar">
       <div className="brand">
@@ -127,9 +124,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           aria-label="Toggle grid"
           aria-pressed={showGrid}
           onClick={onToggleGrid}
-          style={toggleStyle(showGrid)}
         >
-          ⊞
+          <Icon name="grid" />
         </button>
         {editorMode === 'character' && (
           <>
@@ -140,9 +136,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               aria-label="Toggle ground"
               aria-pressed={showGround}
               onClick={onToggleGround}
-              style={toggleStyle(showGround)}
             >
-              ⎯
+              <Icon name="ground" />
             </button>
             <button
               type="button"
@@ -150,10 +145,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               title="Toggle hitboxes"
               aria-label="Toggle hitboxes"
               aria-pressed={showHitboxes}
+              style={showHitboxes ? { color: 'var(--hit)' } : undefined}
               onClick={onToggleHitboxes}
-              style={toggleStyle(showHitboxes, 'var(--hit)')}
             >
-              ◉
+              <Icon name="hit" />
             </button>
             <button
               type="button"
@@ -162,9 +157,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               aria-label="Toggle onion-skin (previous / next keyframes)"
               aria-pressed={showOnion}
               onClick={onToggleOnion}
-              style={toggleStyle(showOnion)}
             >
-              ◍
+              <Icon name="onion" />
             </button>
             <button
               type="button"
@@ -173,10 +167,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               aria-label="Toggle bone-name labels"
               aria-pressed={showLabels}
               onClick={onToggleLabels}
-              style={toggleStyle(showLabels)}
             >
-              {/* U+FE0E forces monochrome (text) rendering to match the icon set. */}
-              {'🏷︎'}
+              <Icon name="tag" />
             </button>
             <button
               type="button"
@@ -184,10 +176,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               title="Toggle shield overlay"
               aria-label="Toggle shield overlay"
               aria-pressed={showShield}
+              style={showShield ? { color: 'var(--accent-warm)' } : undefined}
               onClick={onToggleShield}
-              style={toggleStyle(showShield, 'var(--accent-warm)')}
             >
-              {'🛡︎'}
+              <Icon name="shield" />
             </button>
           </>
         )}
@@ -198,7 +190,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           aria-label="Reset camera"
           onClick={onResetCamera}
         >
-          ⌂
+          <Icon name="fit" />
         </button>
         <span className="toolbarSep" />
         <button
@@ -209,7 +201,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           disabled={!canUndo}
           onClick={onUndo}
         >
-          ↩
+          <Icon name="undo" />
         </button>
         <button
           type="button"
@@ -219,7 +211,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           disabled={!canRedo}
           onClick={onRedo}
         >
-          ↪
+          <Icon name="redo" />
         </button>
       </div>
 
@@ -241,7 +233,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             whiteSpace: 'nowrap',
           }}
         >
-          {sourceLabel}
+          {sourceKind === 'electron'
+            ? sourceLabel.split(/[\\/]/).filter(Boolean).at(-1) || sourceLabel
+            : sourceLabel}
         </span>
       </button>
 

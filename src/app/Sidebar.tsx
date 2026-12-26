@@ -54,13 +54,26 @@ const ListItem: React.FC<{
 }> = ({ active, onSelect, children }) => {
   const row = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (active) row.current?.scrollIntoView({ block: 'nearest' });
+    const item = row.current;
+    const list = item?.parentElement;
+    if (!active || !item || !list) return;
+    const reveal = () => {
+      const { top, bottom } = item.getBoundingClientRect();
+      const bounds = list.getBoundingClientRect();
+      if (top < bounds.top) list.scrollTop += top - bounds.top - 2;
+      else if (bottom > bounds.bottom) list.scrollTop += bottom - bounds.bottom + 2;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
   }, [active]);
   return (
     <button
       ref={row}
       type="button"
       className={`listItem ${active ? 'active' : ''}`}
+      aria-current={active || undefined}
       onClick={onSelect}
     >
       {children}

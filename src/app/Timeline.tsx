@@ -6,7 +6,7 @@
  * inside the strip scrubs the playhead.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Animation, EntityData, Keyframe } from '../animator/types';
 import { objHas } from '../utils';
 import { frameData } from '../animator/operations/frame-data';
@@ -18,6 +18,7 @@ import {
   pasteKeyframe,
 } from '../animator/operations/clipboard';
 import { modifiedKeyframes } from '../animator/operations/diff';
+import { Icon } from './Icon';
 import { ThumbnailPreview } from './ThumbnailPreview';
 
 export type LoopMode = 'once' | 'loop' | 'ping-pong';
@@ -278,7 +279,8 @@ export const Timeline: React.FC<TimelineProps> = ({
     // Only scrub on background; bail if clicking inside a thumb (it handles its own click).
     if (!(e.target instanceof HTMLElement)) return;
     const t = e.target;
-    if (t.closest('[data-kf]') || t.closest('.kfActions')) return;
+    if (t.closest('[data-kf], button')) return;
+    onPlayingChange(false);
     scrubRef.current = true;
     stripRef.current?.setPointerCapture(e.pointerId);
     scrubTo(e.clientX);
@@ -293,18 +295,22 @@ export const Timeline: React.FC<TimelineProps> = ({
     stripRef.current?.releasePointerCapture(e.pointerId);
   };
 
-  // Playhead position
-  const [playhead, setPlayhead] = useState<number | null>(null);
-  useEffect(() => {
-    if (!stripRef.current) return;
-    const el = stripRef.current.querySelector<HTMLElement>(`[data-kf="${keyframe}"]`);
-    if (!el) return;
-    const stripRect = stripRef.current.getBoundingClientRect();
-    const elRect = el.getBoundingClientRect();
-    const progress = Math.min(1, tick / Math.max(1, animation.keyframes[keyframe].duration ?? 1));
-    const x = elRect.left - stripRect.left + elRect.width * progress + stripRef.current.scrollLeft;
-    setPlayhead(x);
-  }, [keyframe, tick, animation.keyframes]);
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const el = strip?.querySelector<HTMLElement>(`[data-kf="${keyframe}"]`);
+    if (!strip || !el) return;
+    const reveal = () => {
+      if (scrubRef.current) return;
+      const left = el.offsetLeft - strip.scrollLeft;
+      const right = left + el.offsetWidth;
+      if (left < 4) strip.scrollLeft += left - 4;
+      else if (right > strip.clientWidth - 4) strip.scrollLeft += right - strip.clientWidth + 4;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [keyframe, animation]);
 
   return (
     <div className="timeline">
@@ -370,40 +376,44 @@ export const Timeline: React.FC<TimelineProps> = ({
         <div className="grow" />
         <button
           type="button"
-          className="btn ghost"
+          className="btn ghost keyCommand"
+          aria-label="Copy"
           title="Copy the current keyframe to the clipboard (reusable across animations)"
           disabled={!animation.keyframes[keyframe]}
           onClick={() => copyAt(keyframe)}
         >
-          ⧉ Copy
+          <Icon name="copy" size={15} /> <span>Copy</span>
         </button>
         <button
           type="button"
-          className="btn ghost"
+          className="btn ghost keyCommand"
+          aria-label="Paste"
           title="Paste copied keyframe after the current one"
           disabled={!clipReady}
           onClick={() => pasteAfter(keyframe)}
         >
-          ⎙ Paste
+          <Icon name="paste" size={15} /> <span>Paste</span>
         </button>
         <button
           type="button"
-          className="btn ghost"
+          className="btn ghost keyCommand"
+          aria-label="Mirror"
           title="Mirror the whole animation horizontally (flip-X). Reversible — click again to undo."
           onClick={() => {
             mirrorAnimation(character, animation);
             onAnimationChange();
           }}
         >
-          ⇄ Mirror
+          <Icon name="mirror" size={15} /> <span>Mirror</span>
         </button>
         <button
           type="button"
-          className="btn ghost"
+          className="btn ghost keyCommand"
+          aria-label="Add keyframe"
           title="Append a copy of the last keyframe"
           onClick={cloneLastAndAdd}
         >
-          + Add keyframe
+          <Icon name="add" size={15} /> <span>Add keyframe</span>
         </button>
       </div>
       <div
@@ -444,6 +454,14 @@ export const Timeline: React.FC<TimelineProps> = ({
               }}
               style={{ width }}
             >
+              {active && (
+                <div
+                  className="timelinePlayhead"
+                  style={{
+                    left: `clamp(1px, ${(tick * 100) / Math.max(1, kf.duration ?? 1)}%, 100% - 1px)`,
+                  }}
+                />
+              )}
               <div className="kfBadges">
                 {modified && (
                   <span className="kfBadge mod" title="Unsaved changes">
@@ -524,7 +542,6 @@ export const Timeline: React.FC<TimelineProps> = ({
         >
           +
         </button>
-        {playhead !== null && <div className="timelinePlayhead" style={{ left: playhead }} />}
       </div>
     </div>
   );
