@@ -1,7 +1,7 @@
 // Read preview data from the game copy explicitly selected by the user.
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { parse } from 'jsonc-parser';
+import { parse, printParseErrorCode } from 'jsonc-parser';
 import { loadGameModules } from './preview-game-modules.mjs';
 
 const bodyFields = [
@@ -17,30 +17,32 @@ const bodyFields = [
   'bubbleScale',
 ];
 
-const gameModules = (game) =>
-  loadGameModules(game, {
-    modules: [
-      'game/bubbles',
-      'game/entity-types',
-      'game/ground-support',
-      'game/item-definitions',
-      'game/item-entities',
-      'game/item-rules',
-      'game/item-animations',
-      'game/npc-definitions',
-      'game/npc-entities',
-      'game/npc-kit',
-      'gfx/character-motion',
-      'gfx/character-presentation-data',
-      'gfx/item-rendering',
-      'gfx/model-socket',
-      'gfx/npc-rendering',
-      'gfx/printer-rendering',
-      'math/math',
-      'utils/character-files',
-      'utils/character-json',
-    ],
-    entry: `
+const gameModules = (game, files) =>
+  loadGameModules(
+    game,
+    {
+      modules: [
+        'game/bubbles',
+        'game/entity-types',
+        'game/ground-support',
+        'game/item-definitions',
+        'game/item-entities',
+        'game/item-rules',
+        'game/item-animations',
+        'game/npc-definitions',
+        'game/npc-entities',
+        'game/npc-kit',
+        'gfx/character-motion',
+        'gfx/character-presentation-data',
+        'gfx/item-rendering',
+        'gfx/model-socket',
+        'gfx/npc-rendering',
+        'gfx/printer-rendering',
+        'math/math',
+        'utils/character-files',
+        'utils/character-json',
+      ],
+      entry: `
       import 'game/item-entities';
       import 'game/npc-entities';
       export { itemDefinitions } from 'game/item-definitions';
@@ -48,12 +50,13 @@ const gameModules = (game) =>
       export { npcLooks, renderNpc } from 'gfx/npc-rendering';
       export { renderItem } from 'gfx/item-rendering';
       export { addFighterItemAnimations } from 'game/item-animations';
-      export const registered = globalThis.previewEntityBuilders;
-      export const drawn = globalThis.previewDrawnParts ??= [];`,
-    known: `{
-      getCharacterFiles: (_name, ...files) => files.map(file => globalThis.previewCharacterFiles.get(file)),
+      export const registered = previewSession.registered;
+      export const drawn = previewSession.drawn;
+      export const setFrame = (frame) => { previewSession.frame = frame; };`,
+      known: `{
+      getCharacterFiles: (_name, ...files) => files.map(file => previewSession.files.get(file)),
       registerEntity: (name, build, handlers) =>
-        (globalThis.previewEntityBuilders ??= new Map()).set(name, { build, handlers }),
+        previewSession.registered.set(name, { build, handlers }),
       Prefab: {
         build: ({ models }) => ({
           models: models.map(({ name }) => ({
@@ -66,13 +69,13 @@ const gameModules = (game) =>
           })),
         }),
       },
-      renderStagePrefab: ({ models }) => (globalThis.previewDrawnParts ??= []).push(...models),
+      renderStagePrefab: ({ models }) => previewSession.drawn.push(...models),
       motionSampleFraction: () => 1,
       readCapsulePreparation: () => undefined,
       growIn: () => 1,
       stuckBearer: () => undefined,
       npcTimeLeft: () => null,
-      renderTick: () => globalThis.previewFrame,
+      renderTick: () => previewSession.frame,
       npcData: {},
       itemData: {},
       itemTimeLeft: () => null,
@@ -87,7 +90,9 @@ const gameModules = (game) =>
         ['callHelper', 'fireShot', 'lungeDust', 'slamFloor', 'warnFloor'].map((name) => [name, () => {}])
       ),
     }`,
-  });
+    },
+    { files, registered: new Map(), drawn: [], frame: 0 }
+  );
 
 // Omit functions. Nothing in the preview catalog needs executable handlers.
 const dataOnly = (value) =>
@@ -110,25 +115,29 @@ export const withPreviewGame = async (game, visit) => {
       })
     )
   );
-  globalThis.previewCharacterFiles = files;
-  try {
-    return await visit(await gameModules(game), files);
-  } finally {
-    delete globalThis.previewCharacterFiles;
-    delete globalThis.previewEntityBuilders;
-    delete globalThis.previewDrawnParts;
-    delete globalThis.previewFrame;
+  return visit(await gameModules(game, files), files);
+};
+
+const readPairFile = ({ filename, content }) => {
+  const errors = [];
+  const data = parse(content, errors);
+  if (errors.length) {
+    const { error, offset } = errors[0];
+    throw new Error(`${filename} at ${offset}: ${printParseErrorCode(error)}`);
   }
+  return data;
 };
 
 const fighterItemMoves = (files, engine) => {
   const moves = Object.create(null);
-  for (const [file, { content }] of files) {
-    if (!/_anim\.jsonc?$/.test(file)) continue;
-    const body = files.get(file.replace(/_anim(?=\.jsonc?$)/, ''));
-    const character = parse(body.content);
-    if (!character.itemGrip) continue;
-    const animations = parse(content);
+  for (const [file, body] of files) {
+    if (/_anim\.jsonc?$/.test(file)) continue;
+    const stem = file.replace(/\.jsonc?$/, '');
+    const movesFile = files.get(`${stem}_anim.json`) ?? files.get(`${stem}_anim.jsonc`);
+    if (!movesFile) continue;
+    const character = readPairFile(body);
+    if (!character?.itemGrip) continue;
+    const animations = readPairFile(movesFile);
     const original = new Map(Object.entries(animations));
     engine.addFighterItemAnimations({ ...character, animations });
     const additions = Object.fromEntries(
@@ -156,7 +165,7 @@ const npcFrames = (engine, character, animations, interpolate) => {
           const distance = frame * speed;
           const point = (i) => [pose[i * 4], -pose[i * 4 + 1]];
           drawn.length = 0;
-          globalThis.previewFrame = frame;
+          engine.setFrame(frame);
           renderNpc({
             ...character,
             x: distance,
@@ -214,7 +223,7 @@ export const previewCatalog = (engine, files, interpolate) => {
     const animations = dataOnly(body.animations);
     if (item) {
       engine.drawn.length = 0;
-      globalThis.previewFrame = 0;
+      engine.setFrame(0);
       engine.renderItem({
         name,
         x: 0,

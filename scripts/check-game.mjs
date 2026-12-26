@@ -86,12 +86,24 @@ const presenceFlags = (pattern) =>
     .filter((name) => constants.defaultTypes[name] === 'boolean')
     .sort();
 
+const { parseCharacterDocument, parseAnimationDocument } = await vite.ssrLoadModule(
+  '/src/animator/parsing.ts'
+);
 const characters = readdirSync(resolve(game, 'app/characters/data'))
   .filter((file) => file.endsWith('_anim.json'))
   .map((file) => {
     const text = source(`app/characters/data/${file}`);
     const character = source(`app/characters/data/${file.replace('_anim', '')}`);
-    return { file, text, animations: JSONC.parse(text), character: JSONC.parse(character) };
+    try {
+      return {
+        file,
+        text,
+        animations: parseAnimationDocument(text),
+        character: parseCharacterDocument(character),
+      };
+    } catch (error) {
+      throw new Error(`${file}: ${error.message}`, { cause: error });
+    }
   });
 /** Item, projectile and NPC handlers are registered in groups, outside the fighter scripts. */
 const { parsePreviewCatalog } = await vite.ssrLoadModule('/src/models/entities.ts');

@@ -1,5 +1,7 @@
 // Run chosen modules of the game's source outside its engine.
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { compileFunction } from 'node:vm';
 import { dirname, normalize, relative, resolve, sep } from 'node:path';
 import { build } from 'rolldown';
 
@@ -18,7 +20,7 @@ const anything = new Proxy(function () {}, {
  * defines, an object literal in source form, and otherwise by a value that
  * accepts any use.
  */
-export const loadGameModules = async (game, { modules, entry, known }) => {
+export const loadGameModules = async (game, { modules, entry, known }, previewSession = {}) => {
   const authored = resolve(game, 'app/src');
   const useSource = existsSync(resolve(authored, 'game/item-entities.ts'));
   const sources = useSource ? authored : resolve(game, 'app/dist/src');
@@ -59,6 +61,7 @@ export const loadGameModules = async (game, { modules, entry, known }) => {
     input: '\0game',
     logLevel: 'silent',
     platform: 'node',
+    output: { format: 'cjs' },
     write: false,
     plugins: [
       {
@@ -68,7 +71,7 @@ export const loadGameModules = async (game, { modules, entry, known }) => {
           if (from === '\0game') return file(id);
           if (id.startsWith('node:')) return { id, external: true };
           // Packages come from here: the game's own may not be installed.
-          if (!id.startsWith('.')) return { id: import.meta.resolve(id), external: true };
+          if (!id.startsWith('.')) return { id, external: true };
           if (!availableFiles.has(normalize(from))) return null;
           const name = nameOf(id, from);
           return available.includes(name) ? file(name) : `\0stub:${name}`;
@@ -85,5 +88,11 @@ export const loadGameModules = async (game, { modules, entry, known }) => {
       },
     ],
   });
-  return import(`data:text/javascript,${encodeURIComponent(output[0].code)}`);
+  // A cached module would retain the first folder's definitions and renderer.
+  // Run the trusted game code once per import, with its own files and draw state.
+  const run = compileFunction(output[0].code, ['require', 'module', 'exports', 'previewSession']);
+  /** @type {{ exports: Record<string, unknown> }} */
+  const module = { exports: {} };
+  run(createRequire(import.meta.url), module, module.exports, previewSession);
+  return module.exports;
 };
