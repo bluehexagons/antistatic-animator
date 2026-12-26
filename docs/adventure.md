@@ -46,6 +46,27 @@ your ordinary save.
    fix a schema error, edit the reported field in the file or preview a
    corrective CLI patch.
 
+## Build a puzzle or a rematch
+
+Use **Adventure → Encounters** with a game checkout that includes these fields.
+Start with a duplicate, then try each difficulty and party size before saving.
+
+- In a **break** encounter, set **Shot** on a target to require that projectile.
+  Hover over the target marker to see the restriction. Supply a source of the
+  shot in every difficulty cell. **Repeat** on the final wave sends it again
+  after all wave NPCs leave and its delay runs again. Keep that wave unmarked
+  and omit **Left**. Defeat encounters have a fixed enemy count.
+- For **repair**, place an **Ally**, set **Time Limit**, and choose a holdable
+  item under **Player → Equip**. Set **Repair → Ticks** for the required work.
+  The dashed ring shows **Radius** at the ally's starting point. The zone
+  follows the ally when knocked away. An idle partner holding the tool advances
+  the shared meter. Starting with a consumable cannot work.
+- Set a rival's **Character** to **Mirror** to copy the corresponding player
+  in roster order. Leave **Variant** empty. Set **Stocks** on an ability to
+  the number of lives its user must have left. Use separate abilities for
+  each life. The countdown for **After** still starts with the encounter
+  or the granting phase.
+
 ## Customize fighters
 
 In **Variants**, choose a base, then add just the overrides you need.

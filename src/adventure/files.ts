@@ -133,6 +133,13 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
       throw Error(id + ' · ' + why);
     };
     if (![...project.stages.values()].some((s) => s.name === stage)) fail('Unknown stage ' + stage);
+    for (const target of f.targets ?? []) if (target.shot) entity(target.shot, 'projectile');
+    if (f.goal === 'repair') {
+      if (!f.ally || !f.repair || !f.timeLimit)
+        fail('Specify an ally, repair settings and time limit');
+      if (!f.player?.equip || entity(f.player.equip, 'item').body.category === 'consumable')
+        fail('Equip a holdable repair item');
+    } else if (f.repair) fail('Repair settings require a repair goal');
     if (f.goal === 'protect' && !f.ally) fail('Choose an ally');
     if (f.goal === 'reach' && !f.beacon) fail('Place a beacon');
     if (['protect', 'survive'].includes(f.goal) && !f.timeLimit) fail('Set time limit');
@@ -149,11 +156,10 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
     );
     if (f.phases?.some((phase, i) => i > 0 && phase.damage <= f.phases![i - 1].damage))
       fail('Phase thresholds must increase');
-    abilities(
-      f.player?.abilities,
-      project.pairs.filter((p) => kindOf(p.body) === 'fighter').map((p) => p.body.name),
-      f
-    );
+    const roster = project.pairs
+      .filter((p) => kindOf(p.body) === 'fighter')
+      .map((p) => p.body.name);
+    abilities(f.player?.abilities, roster, f);
     const bases = (f.player?.variants ?? []).map((name) => {
       if (!Object.hasOwn(d.variants, name)) fail('Unknown player variant ' + name);
       abilities(d.variants[name].abilities, [d.variants[name].base], f);
@@ -164,12 +170,13 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
       if (c?.equip) entity(c.equip, 'item');
     }
     for (const a of f.fighters ?? []) {
-      entity(a.character, 'fighter');
+      if (a.character !== 'Mirror') entity(a.character, 'fighter');
+      const users = a.character === 'Mirror' ? roster : [a.character];
       if (a.variant && d.variants[a.variant]?.base !== a.character)
         fail('Check variant ' + a.variant);
       if (a.variant) abilities(d.variants[a.variant].abilities, [a.character], f);
-      abilities(a.abilities, [a.character], f);
-      if (a.marked) for (const p of f.phases ?? []) abilities(p.abilities, [a.character], f, p.id);
+      abilities(a.abilities, users, f);
+      if (a.marked) for (const p of f.phases ?? []) abilities(p.abilities, users, f, p.id);
     }
     for (const w of f.waves ?? []) for (const n of w.npcs) entity(n.name, 'npc');
     for (let i = 0; i < 6; i++) {
@@ -177,8 +184,19 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
       if (f.phases?.length && !f.fighters?.some((a) => active(a) && a.marked))
         fail('A phase needs a marked fighter');
       let marked = f.fighters?.some((a) => active(a) && a.marked);
-      for (const [j, w] of (f.waves ?? []).filter(active).entries()) {
+      if (f.repair && f.timeLimit && scaled(f.repair.ticks, i) > scaled(f.timeLimit, i))
+        fail('Repair takes longer than the time limit');
+      const waves = (f.waves ?? []).filter(active);
+      for (const [j, w] of waves.entries()) {
         const group = w.npcs.filter(active);
+        if (
+          w.repeat &&
+          (f.goal === 'defeat' ||
+            j !== waves.length - 1 ||
+            w.left !== undefined ||
+            group.some((n) => n.marked))
+        )
+          fail('Only a final, unmarked wave without a left condition can repeat outside defeat');
         const count = group.reduce((sum, n) => sum + scaled(n.count, i), 0);
         if (!count || count > 8 || (!j && w.left !== undefined)) fail('Check wave ' + (j + 1));
         marked ||= group.some((n) => n.marked);

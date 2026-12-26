@@ -57,6 +57,7 @@ export type Wave = {
   enabled?: Scale;
   after?: Scale;
   left?: Scale;
+  repeat?: boolean;
   npcs: (Actor & { name: string; count: Scale })[];
 };
 export type Fight = {
@@ -67,7 +68,8 @@ export type Fight = {
   player?: Actor & { variants?: string[] };
   fighters?: (Actor & { character: string; variant?: string; level: Scale; stocks: number })[];
   waves?: Wave[];
-  targets?: (Point & { enabled?: Scale })[];
+  targets?: (Point & { enabled?: Scale; shot?: string })[];
+  repair?: { radius: number; ticks: Scale };
   pickups?: (Point & { id: string; name: string })[];
   items?: { names: string[] };
   ally?: Point & { name: string; health: number };

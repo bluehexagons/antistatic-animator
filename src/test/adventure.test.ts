@@ -95,3 +95,80 @@ it('stops scripted gameplay on completion and shuts down on failure', async () =
   await expect(rehearse('path', plan, game)).rejects.toThrow(/unavailable/);
   expect(stopAgentPlay).toHaveBeenCalledTimes(2);
 });
+
+it('checks repair supplies, mirror powers and repeat waves across all difficulty cells', () => {
+  const project: Project = {
+    stages: new Map([['stages/room.json', createStageDocument('Room')]]),
+    pairs: [
+      { name: 'Scout' },
+      { name: 'Guard' },
+      { name: 'Unit', npc: true },
+      { name: 'Kit', type: 2, category: 'actionable' },
+      { name: 'Food', type: 2, category: 'consumable' },
+      { name: 'Beam', type: 1, projectileKind: 'shot' },
+    ].map((body) => ({
+      body: { ...body, hurtbubbles: [] },
+      file: body.name.toLowerCase() + '.json',
+      animFile: body.name.toLowerCase() + '_anim.json',
+      moves: Object.fromEntries(
+        (body.name === 'Guard' ? ['idle'] : ['idle', 'sprint']).map((name) => [
+          name,
+          { keyframes: [] },
+        ])
+      ),
+    })),
+    problems: [],
+  };
+  const data: Adventure = {
+    campaign: { title: 'chapter', help: 'help', nodes: [node('a')] },
+    variants: {},
+    abilities: { burst: { on: 'hit', actions: [{ type: 'move', name: 'sprint' }] } },
+    encounters: [
+      {
+        id: 'a',
+        title: 'title',
+        stage: 'Room',
+        goal: 'goal',
+        fight: {
+          goal: 'repair',
+          label: 'repair',
+          timeLimit: 300,
+          repair: { radius: 40, ticks: 200 },
+          ally: { name: 'Unit', x: 0, y: 0, health: 50 },
+          player: { equip: 'Kit' },
+        },
+      },
+    ],
+  };
+  const room = data.encounters[0];
+  const check = () => checkLinks(data, project);
+  check();
+  room.fight.player!.equip = 'Food';
+  expect(check).toThrow(/holdable/);
+  room.fight.player!.equip = 'Kit';
+  room.fight.repair!.ticks = { scale: [200, 200, 200, 200, 200, 301] };
+  expect(check).toThrow(/longer/);
+  room.fight = {
+    goal: 'break',
+    label: 'break',
+    targets: [{ x: 1, y: 2, shot: 'Beam' }],
+    waves: [{ npcs: [{ name: 'Unit', count: 1 }], repeat: true }],
+  };
+  check();
+  room.fight.targets![0].shot = 'Food';
+  expect(check).toThrow(/projectile/);
+  room.fight.targets![0].shot = 'Beam';
+  room.fight.waves!.push({
+    enabled: { scale: [0, 0, 0, 0, 0, 1] },
+    npcs: [{ name: 'Unit', count: 1 }],
+  });
+  expect(check).toThrow(/repeat/);
+  room.fight = {
+    goal: 'defeat',
+    label: 'fight',
+    fighters: [{ character: 'Mirror', level: 2, stocks: 1, marked: true, abilities: ['burst'] }],
+  };
+  expect(check).toThrow(/sprint for Guard/);
+  data.abilities.burst.move = 'sprint';
+  check();
+});

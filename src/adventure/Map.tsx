@@ -188,6 +188,7 @@ export function Placement({
           const held = drag?.marker === i;
           const px = held ? drag.x : scaled(p.x, index),
             py = held ? drag.y : scaled(p.y, index);
+          const shot = f.targets?.find((t) => t === p)?.shot;
           return (
             <g
               key={i}
@@ -201,8 +202,18 @@ export function Placement({
             >
               <title>
                 {name} · {px}, {py}
+                {shot && ' · ' + shot}
               </title>
               {p === f.beacon && <circle r={f.beacon.radius} fillOpacity=".14" stroke={gold} />}
+              {p === f.ally && f.repair && (
+                <circle
+                  r={f.repair.radius}
+                  fillOpacity=".10"
+                  stroke={blue}
+                  strokeDasharray="5 3"
+                  pointerEvents="none"
+                />
+              )}
               <circle r={unit * 7} stroke="#121417" strokeWidth={2 * unit} />
               <text y={-13 * unit} fontSize={13 * unit} textAnchor="middle">
                 {held ? px + ', ' + py : name}
@@ -223,7 +234,10 @@ export function Placement({
               {(clock / 60).toFixed(1)} s{' '}
               {w.left !== undefined ? '· ≤ ' + scaled(w.left, index) + ' left' : ''}
             </span>
-            <b>Wave {i + 1}</b>{' '}
+            <b>
+              Wave {i + 1}
+              {w.repeat && ' · repeats'}
+            </b>{' '}
             {w.npcs
               .filter(active)
               .map((n) => scaled(n.count, index) + ' × ' + n.name)

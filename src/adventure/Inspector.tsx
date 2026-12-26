@@ -99,7 +99,10 @@ export function Inspector({ catalog, schema, data, project, kind, value, set }: 
         return Object.keys(data.variants);
       case 'variant':
         return Object.keys(data.variants).filter((n) => data.variants[n].base === parent.character);
+      case 'shot':
+        return entities('projectile');
       case 'character':
+        return [...entities('fighter'), 'Mirror'];
       case 'base':
         return entities('fighter');
       case 'abilities':
