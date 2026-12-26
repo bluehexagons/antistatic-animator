@@ -9,19 +9,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ProjectSearch } from './ProjectSearch';
 import { BodyInspector } from './BodyInspector';
 import { clonePair } from '../animator/operations/clone-pair';
-import { assertRoundTrip } from '../animator/operations/document-patch';
+import { savePair, InvalidEdit } from '../animator/operations/save-pair';
 import {
   bodyProblems,
   dependencyProblems,
   requiredMoves,
   type SearchRow,
 } from '../animator/project';
-import { patchJson } from '../patch-json';
 import { AnimatorProvider, useAnimator } from '../animator/context/AnimatorContext';
 import { ErrorBoundary } from './ErrorBoundary';
 import { parseAnimationDocument, parseCharacterDocument } from '../animator/parsing';
 import { handlerSuggestions } from '../animator/constants';
-import { save as saveFile } from '../animator/operations/file-operations';
 import { createTools } from '../animator/api/tools';
 import { library, StorageConflictError } from '../storage/library';
 import { ElectronStorage } from '../storage/electron';
@@ -203,7 +201,10 @@ const Shell: React.FC = () => {
     };
   }, [showPicker, gameAvailable]);
 
+  const documentVersion = useRef(0);
+  const unreadableMoves = Boolean(state.animFile && !state.parsed && library.has(state.animFile));
   const clearOpenFile = useCallback(() => {
+    documentVersion.current++;
     clearHistory();
     setSelectedFile(null);
     setBodyOpen(false);
@@ -323,7 +324,7 @@ const Shell: React.FC = () => {
       const animFile = findAnimationFile(file, (name) => library.has(name));
       dispatch({ type: 'SET_ANIM_FILE', payload: animFile });
       const animContent = library.get(animFile);
-      if (animContent) {
+      if (animContent !== undefined) {
         try {
           const parsed = parseAnimationDocument(animContent);
           dispatch({ type: 'SET_PARSED', payload: parsed });
@@ -472,14 +473,29 @@ const Shell: React.FC = () => {
   );
 
   const handleAddAnimation = useCallback(() => {
-    if (!state.character) return;
+    if (!state.character || unreadableMoves) return;
     const parsed = state.parsed ?? {};
     const pose = state.animation && resolvedPose(state.animation, state.keyframe);
-    const name = freeAnimationName(parsed, 'new-animation');
+    const opening = state.character.defaultAnimation;
+    const name = freeAnimationName(
+      parsed,
+      Object.keys(parsed).length
+        ? 'new-animation'
+        : typeof opening === 'string' && opening
+          ? opening
+          : 'idle'
+    );
     const hurtbubbles = pose ? [...pose] : defaultPose(state.character);
     const animation: Animation = { keyframes: [{ duration: 1, hurtbubbles }, { duration: 1 }] };
     editAnimationList(addAnimation(parsed, name, animation), name);
-  }, [editAnimationList, state.animation, state.character, state.keyframe, state.parsed]);
+  }, [
+    editAnimationList,
+    state.animation,
+    state.character,
+    state.keyframe,
+    state.parsed,
+    unreadableMoves,
+  ]);
 
   const handleDuplicateAnimation = useCallback(() => {
     const { parsed, animation, animationName } = state;
@@ -593,7 +609,11 @@ const Shell: React.FC = () => {
       try {
         const path = stagePathFor(name);
         const document = createStageDocument(name);
+        const version = library.backendVersion;
+        await library.verifySources([], [path]);
+        if (version !== library.backendVersion) return false;
         await library.save(path, renderStageFile(undefined, document));
+        if (version !== library.backendVersion) return false;
         openStageFile(path);
         return true;
       } catch (err) {
@@ -631,89 +651,89 @@ const Shell: React.FC = () => {
     [dispatch]
   );
 
-  const handleSave = useCallback(async () => {
-    if (externalChange) {
-      alert('The source changed externally. Reload it before saving.');
-      return;
-    }
-    const documents = checkpoint();
-    // Save every document with changes, or the one showing when none has any.
-    const saveStage = stageChanged || (!characterChanged && !charactersChanged && mode === 'stage');
-    const saveCharacter =
-      charactersChanged || (!characterChanged && !stageChanged && mode === 'character');
-    try {
-      if (characterChanged && bodyIssues.length)
-        throw new Error(bodyIssues.map((issue) => issue.path + ' ' + issue.message).join('\n'));
-      const version = library.backendVersion;
-      const checkSource = () => {
-        if (version !== library.backendVersion) throw new Error('Source changed while saving');
-      };
-      let bodyText: string | undefined;
-      if (characterChanged && selectedFile && documents.character) {
-        const source = library.get(selectedFile);
-        if (!source) throw new Error('Body file unavailable');
-        bodyText = patchJson(source, parseCharacterDocument(source), documents.character);
-        assertRoundTrip(bodyText, documents.character);
-        if (state.animFile && library.has(state.animFile))
-          await library.verifySources([selectedFile, state.animFile]);
-        checkSource();
-      }
-      if (saveStage && state.stageFile && documents.stage) {
-        const issues = validateStageDocument(documents.stage);
-        if (issues.length > 0) {
-          throw new Error(
-            `Stage has ${issues.length} schema or reference issue${issues.length === 1 ? '' : 's'}`
-          );
+  const handleSave = useCallback(
+    async (via: 'manual' | 'live' | 'tools' = 'manual') => {
+      const generation = documentVersion.current;
+      const backend = library.backendVersion;
+      const stillOpen = () =>
+        generation === documentVersion.current && backend === library.backendVersion;
+      try {
+        if (externalChange)
+          throw new Error('The source changed externally. Reload it before saving.');
+        const documents = checkpoint();
+        const { bodyChanged, movesChanged, stageChanged } = documents;
+        const clean = !bodyChanged && !movesChanged && !stageChanged;
+        const saveStage = via !== 'tools' && (stageChanged || (clean && mode === 'stage'));
+        const saveMoves = movesChanged || via === 'tools' || (clean && mode === 'character');
+        if (saveStage && state.stageFile && documents.stage) {
+          const issues = validateStageDocument(documents.stage);
+          if (issues.length)
+            throw new InvalidEdit(
+              `Stage has ${issues.length} schema or reference issue${issues.length === 1 ? '' : 's'}`
+            );
+          await library.verifySources([state.stageFile]);
+          if (!stillOpen()) return;
         }
-        await library.save(
-          state.stageFile,
-          renderStageFile(library.get(state.stageFile), documents.stage)
-        );
-        checkSource();
-        markSaved({ stage: documents.stage });
+        if ((bodyChanged || saveMoves) && selectedFile && state.animFile && documents.character) {
+          if (unreadableMoves)
+            throw new InvalidEdit('Fix ' + state.animFile + ' and reload before saving.');
+          if (documents.parsed || bodyChanged) {
+            await savePair(
+              {
+                file: selectedFile,
+                animFile: state.animFile,
+                body: documents.character,
+                moves: documents.parsed ?? {},
+              },
+              bodies,
+              bodyChanged,
+              saveMoves && documents.parsed !== null
+            );
+            if (!stillOpen()) return;
+            markSaved({ character: documents.character, parsed: documents.parsed });
+          }
+        }
+        if (saveStage && state.stageFile && documents.stage) {
+          await library.save(
+            state.stageFile,
+            renderStageFile(library.get(state.stageFile), documents.stage)
+          );
+          if (stillOpen()) markSaved({ stage: documents.stage });
+        }
+      } catch (err) {
+        if (err instanceof StorageConflictError && stillOpen()) {
+          setExternalFiles((files) => new Set(files).add(err.filename));
+        }
+        if (via === 'tools') throw err;
+        if (via === 'live' && err instanceof InvalidEdit) return;
+        console.error('save failed', err);
+        alert(`Save failed: ${(err as Error).message ?? err}`);
       }
-      if (saveCharacter && state.animFile && documents.parsed) {
-        await saveFile(state.animFile, documents.parsed);
-        checkSource();
-        markSaved({ parsed: documents.parsed });
-      }
-      if (bodyText && selectedFile && documents.character) {
-        await library.save(selectedFile, bodyText);
-        checkSource();
-        markSaved({ character: documents.character });
-      }
-    } catch (err) {
-      if (err instanceof StorageConflictError) {
-        setExternalFiles((files) => new Set(files).add(err.filename));
-      }
-      console.error('save failed', err);
-      alert(`Save failed: ${(err as Error).message ?? err}`);
-    }
-  }, [
-    charactersChanged,
-    characterChanged,
-    bodyIssues,
-    selectedFile,
-    checkpoint,
-    externalChange,
-    markSaved,
-    mode,
-    stageChanged,
-    state.animFile,
-    state.stageFile,
-  ]);
+    },
+    [
+      bodies,
+      checkpoint,
+      externalChange,
+      markSaved,
+      mode,
+      selectedFile,
+      state.animFile,
+      state.stageFile,
+      unreadableMoves,
+    ]
+  );
 
+  const handleSaveRef = useLatest(handleSave);
   useEffect(() => {
     if (!liveSync || !liveSyncAvailable || !saveDirty || externalChange) return;
     // Keep incomplete stage edits in the editor; Issues explains them without
     // interrupting every keystroke with an autosave error dialog.
-    if ((stageChanged && stageIssues.length > 0) || (characterChanged && bodyIssues.length > 0))
-      return;
-    const timer = setTimeout(() => void handleSave(), 250);
+    if (stageChanged && stageIssues.length > 0) return;
+    const timer = setTimeout(() => void handleSaveRef.current('live'), 250);
     return () => clearTimeout(timer);
   }, [
     externalChange,
-    handleSave,
+    handleSaveRef,
     liveSync,
     liveSyncAvailable,
     saveDirty,
@@ -721,7 +741,6 @@ const Shell: React.FC = () => {
     stageIssues,
     // Each further edit restarts the delay.
     characterChanged,
-    bodyIssues,
     state.character,
     state.parsed,
     state.stage,
@@ -1035,24 +1054,19 @@ const Shell: React.FC = () => {
       () => stateRef.current.animFile,
       {
         onEdited: commitDirectEdits,
-        saveAnimations: async (animFile, parsed) => {
-          const source = library.backendVersion;
+        saveAnimations: async () => {
           commitDirectEdits();
-          const documents = checkpoint();
-          await saveFile(animFile, documents.parsed ?? parsed);
-          if (source !== library.backendVersion) throw new Error('Source changed while saving');
-          markSaved({ parsed: documents.parsed });
+          await handleSave('tools');
         },
       }
     );
-  }, [checkpoint, commitDirectEdits, markSaved]);
+  }, [commitDirectEdits, handleSave]);
 
   // Stale refs keep the keyboard listener stable — the effect mounts once and
   // reads the latest callbacks/state via refs instead of forcing a re-attach
   // on every render.
   const undoRef = useLatest(undo);
   const redoRef = useLatest(redo);
-  const handleSaveRef = useLatest(handleSave);
   const onKeyframeSelectRef = useLatest(onKeyframeSelect);
   const setTickRef = useLatest(setTick);
   const assetPreviewRef = useLatest(entityPreview);
@@ -1176,7 +1190,7 @@ const Shell: React.FC = () => {
         onReloadSource={handleReloadSource}
         editorMode={mode}
         onOpenSource={openSource}
-        onSave={handleSave}
+        onSave={() => void handleSave()}
         showGrid={showGrid}
         onToggleGrid={() => setShowGrid((v) => !v)}
         showGround={showGround}
@@ -1230,6 +1244,7 @@ const Shell: React.FC = () => {
         }}
         animationKeyframeCounts={animationKeyframeCounts}
         changedAnimations={changedAnimations}
+        unreadableMoves={unreadableMoves}
         onAddAnimation={handleAddAnimation}
         onDuplicateAnimation={handleDuplicateAnimation}
         onDeleteAnimation={handleDeleteAnimation}
@@ -1534,7 +1549,7 @@ const Shell: React.FC = () => {
                 key={selectedFile}
                 file={selectedFile}
                 issues={bodyIssues}
-                onClone={library.canSave ? cloneEntity : undefined}
+                onClone={library.canSave && state.parsed ? cloneEntity : undefined}
               />
             </ErrorBoundary>
           ) : (

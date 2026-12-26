@@ -139,6 +139,12 @@ export function appReducer(state: AppState, action: AppAction): AppState {
   }
 }
 
+interface SaveSnapshot extends Documents {
+  bodyChanged: boolean;
+  movesChanged: boolean;
+  stageChanged: boolean;
+}
+
 export interface AnimatorContextType {
   state: AppState;
   dispatch: (action: AppAction) => void;
@@ -155,7 +161,7 @@ export interface AnimatorContextType {
   /** The open animation as it was last loaded or saved. */
   savedAnimation: Animation | undefined;
   /** Copies of the current documents, which edits made during a save cannot reach. */
-  checkpoint: () => Documents;
+  checkpoint: () => SaveSnapshot;
   markSaved: (documents: Partial<Documents>) => void;
   /** Record edits made directly to the live animations, such as from `window.Tools`. */
   commitDirectEdits: () => void;
@@ -236,10 +242,19 @@ export const AnimatorProvider: React.FC<AnimatorProviderProps> = ({ children }) 
     setRevision((value) => value + 1);
   }, [endStep, history]);
 
-  const checkpoint = useCallback((): Documents => {
+  const checkpoint = useCallback((): SaveSnapshot => {
     endStep();
     const { parsed, stage, character } = history.snapshot(latest.current);
-    return { parsed, stage, character };
+    // Blur may commit a rename before the next React render. Read dirty
+    // flags and documents from the same point in the undo history.
+    return {
+      parsed,
+      stage,
+      character,
+      bodyChanged: history.characterChanged(latest.current.character),
+      movesChanged: history.changedAnimations(latest.current.parsed).length > 0,
+      stageChanged: history.stageChanged(latest.current.stage),
+    };
   }, [endStep, history]);
 
   const markSaved = useCallback(

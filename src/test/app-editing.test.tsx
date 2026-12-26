@@ -383,10 +383,12 @@ describe('animation list', () => {
     // It starts from the pose that was open.
     expect(field('body x').value).toBe('9');
     await click('idle');
+    expect(button('Delete').disabled).toBe(true);
+    await click('new-animation');
     await click('Delete');
-    expect(crumb()).toBe('jab');
+    expect(crumb()).toBe('poke');
     await click('Save *');
-    expect(Object.keys(saved())).toEqual(['jab', 'poke', 'new-animation']);
+    expect(Object.keys(saved())).toEqual(['idle', 'jab', 'poke']);
     expect(saved().jab).toEqual(animations().jab);
 
     for (let step = 0; step < 5; step++) await click('Undo');
@@ -406,6 +408,28 @@ describe('animation list', () => {
 });
 
 describe('stage files', () => {
+  it('checks stage names against JSONC files in the library and on disk', async () => {
+    vi.stubGlobal('alert', vi.fn());
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    project.files['stages/Dock.jsonc'] = project.files['stages/arena.json'];
+    await act(async () => {
+      await library.refresh();
+    });
+    await click('Stages');
+    await click('Create stage');
+    const create = host.querySelector<HTMLFormElement>('.createStage')!;
+    await act(async () => type(field('New stage name'), 'Dock'));
+    expect(create.textContent).toContain('stages/Dock.jsonc already exists');
+    expect(button('Create').disabled).toBe(true);
+    await act(async () => type(field('New stage name'), 'Hill'));
+    project.files['stages/hill.jsonc'] = project.files['stages/arena.json'];
+    await act(async () =>
+      create.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    );
+    expect(project.files['stages/hill.json']).toBeUndefined();
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('changed externally'));
+  });
+
   it('creates a stage without a browser prompt', async () => {
     await click('Stages');
     await click('Create stage');
@@ -668,6 +692,122 @@ describe('project and body authoring', () => {
     await click('Save *');
     expect(alert).toHaveBeenCalledWith(expect.stringContaining('changed externally'));
     expect(project.files['pilot_anim.json']).toBe(moves);
+  });
+
+  it('saves a pending move rename and its body reference with one Ctrl+S', async () => {
+    await pilot();
+    await click('pilot');
+    await click('jab');
+    await act(async () => {
+      const name = host.querySelector<HTMLInputElement>('#animation-name')!;
+      name.focus();
+      type(name, 'poke');
+    });
+    await press('s', { ctrlKey: true });
+    expect(JSON.parse(project.files['pilot_anim.json']).idle.transition).toBe('poke');
+    expect(project.files['pilot.json']).toContain('"defaultAnimation":"poke"');
+    expect(button('Save')).toBeTruthy();
+  });
+
+  it('leaves an unreadable move file untouched when creating a move or cloning', async () => {
+    vi.stubGlobal('alert', vi.fn());
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await pilot();
+    project.files['pilot_anim.json'] = '{"jab":';
+    await act(async () => {
+      await library.refresh();
+    });
+    await click('pilot');
+    expect(button('New').disabled).toBe(true);
+    expect(host.querySelector('[aria-label="New entity name"]')).toBeNull();
+    expect(project.files['pilot_anim.json']).toBe('{"jab":');
+  });
+
+  it('blocks saving a broken default animation even if only moves changed', async () => {
+    vi.stubGlobal('confirm', () => true);
+    vi.stubGlobal('alert', vi.fn());
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await pilot();
+    await click('pilot');
+    await click('jab');
+    const before = project.files['pilot_anim.json'];
+    await click('Live sync');
+    await click('Delete');
+    await settle();
+    expect(project.files['pilot_anim.json']).toBe(before);
+    await click('Save *');
+    expect(project.files['pilot_anim.json']).toBe(before);
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('defaultAnimation'));
+  });
+
+  it('rejects a stale body before a move-only save', async () => {
+    vi.stubGlobal('alert', vi.fn());
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await click('jab');
+    await selectBody();
+    await press('ArrowRight');
+    project.files['fixture.json'] += '\n';
+    await click('Save *');
+    expect(saved()).toEqual(animations());
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('changed externally'));
+  });
+
+  it('checks for another animation map before creating the first move', async () => {
+    vi.stubGlobal('alert', vi.fn());
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    project.files['empty.json'] = JSON.stringify({ ...rig, name: 'Empty' });
+    await act(async () => {
+      await library.refresh();
+    });
+    await click('empty');
+    await click('New');
+    expect(crumb()).toBe('idle');
+    project.files['empty_anim.jsonc'] = '{}';
+    await click('Save *');
+    expect(project.files['empty_anim.json']).toBeUndefined();
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('changed externally'));
+  });
+
+  it('keeps invalid move edits out of live sync and console saves', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await click('jab');
+    await click('Live sync');
+    await act(async () => {
+      for (const frame of window.Tools.iterateCurrentKeyframes()) frame.duration = -1;
+    });
+    await settle();
+    expect(saved()).toEqual(animations());
+    await act(async () => {
+      expect(await window.Tools.save()).toBe(false);
+    });
+    expect(saved()).toEqual(animations());
+  });
+
+  it('restores moves after a failed body write without retriggering live sync', async () => {
+    await pilot();
+    await click('pilot');
+    await click('jab');
+    await click('Live sync');
+    const before = { ...project.files };
+    const write = project.write.bind(project);
+    vi.spyOn(project, 'write').mockImplementation(async (name, text) => {
+      if (name === 'pilot.json') throw new Error('Simulated write failure');
+      await write(name, text);
+    });
+    vi.stubGlobal('alert', vi.fn());
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => {
+      const name = host.querySelector<HTMLInputElement>('#animation-name')!;
+      name.focus();
+      type(name, 'tap');
+      name.blur();
+    });
+    await settle();
+    await settle();
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(project.files).toEqual(before);
+    expect(library.get('pilot_anim.json')).toBe(before['pilot_anim.json']);
+    expect(button('Save *')).toBeTruthy();
   });
 
   it('checks both destination names on disk before cloning', async () => {

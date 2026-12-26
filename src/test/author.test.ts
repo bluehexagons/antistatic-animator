@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -47,7 +55,7 @@ beforeEach(() => {
   data = join(root, 'app/characters/data');
   mkdirSync(data, { recursive: true });
   write('rig.json', JSON.stringify(rig).replace('"width":8', '"width": /* world */ 8'));
-  write('rig_anim.jsonc', JSON.stringify(moves).replace('"damage":6', '"damage": /* power */ 6'));
+  write('rig_anim.json', JSON.stringify(moves).replace('"damage":6', '"damage": /* power */ 6'));
   mkdirSync(join(root, 'app/assets/stages'), { recursive: true });
   writeFileSync(
     join(root, 'app/assets/stages/arena.json'),
@@ -56,9 +64,23 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+it('rejects an incomplete pair in both preview and write mode', async () => {
+  rmSync(join(data, 'rig_anim.json'));
+  const patch = JSON.stringify([{ op: 'add', path: '/jab', value: moves.jab }]);
+  for (const flags of [[], ['--write']])
+    expect(await run('patch', 'Rig', 'moves', patch, ...flags)).toMatchObject({
+      ok: false,
+      written: false,
+      problems: expect.arrayContaining([
+        expect.objectContaining({ message: expect.stringContaining('Missing animation file') }),
+      ]),
+    });
+  expect(existsSync(join(data, 'rig_anim.json'))).toBe(false);
+});
+
 it('indexes paired data, callbacks, references and stages without game modules', async () => {
   expect(await run('list', '--kind', 'fighter')).toMatchObject({
-    entries: [{ name: 'Rig', moves: 2, animFile: 'rig_anim.jsonc' }],
+    entries: [{ name: 'Rig', moves: 2, animFile: 'rig_anim.json' }],
   });
   expect(await run('find', 'arena main-platform', '--kind', 'stage')).toMatchObject({
     results: [expect.objectContaining({ selection: { kind: 'collision', id: 'main-platform' } })],
@@ -143,8 +165,8 @@ it('renames local targets and self references while preserving JSONC and foreign
     ok: true,
     written: true,
   });
-  expect(read('rig_anim.jsonc')).toContain('/* power */');
-  expect(parseJsoncValue(read('rig_anim.jsonc'))).toEqual({
+  expect(read('rig_anim.json')).toContain('/* power */');
+  expect(parseJsoncValue(read('rig_anim.json'))).toEqual({
     idle: { ...moves.idle, transition: 'tap', redirect: { jab: 'tap' } },
     tap: { ...moves.jab, transition: 'tap' },
   });
@@ -153,7 +175,7 @@ it('renames local targets and self references while preserving JSONC and foreign
 
 it('blocks malformed edits, invalid bodies, missing spawn targets and strict warnings', async () => {
   const body = read('rig.json');
-  const source = read('rig_anim.jsonc');
+  const source = read('rig_anim.json');
   for (const [target, path, value, op = 'replace'] of [
     ['body', '/width', -2],
     ['moves', '/jab/keyframes/0/hitbubbles', [null]],
@@ -172,7 +194,7 @@ it('blocks malformed edits, invalid bodies, missing spawn targets and strict war
     );
     expect(result).toMatchObject({ ok: false, written: false });
     expect(read('rig.json')).toBe(body);
-    expect(read('rig_anim.jsonc')).toBe(source);
+    expect(read('rig_anim.json')).toBe(source);
   }
 });
 
@@ -197,7 +219,7 @@ it('clones a pair only after checking both filenames and the entity name', async
   });
   expect(existsSync(join(data, 'twin.json'))).toBe(false);
   expect(await run('clone', 'Rig', 'Twin', '--write')).toMatchObject({ ok: true, written: true });
-  expect(read('twin_anim.json')).toBe(read('rig_anim.jsonc'));
+  expect(read('twin_anim.json')).toBe(read('rig_anim.json'));
   expect(parseJsoncValue(read('twin.json'))).toEqual({ ...rig, name: 'Twin' });
   write('taken_anim.jsonc', '{}');
   await expect(run('clone', 'Rig', 'Taken', '--write')).rejects.toThrow('already exists');
@@ -218,10 +240,10 @@ it('finds unresolved entity references and reports malformed data by filename', 
     ok: false,
     problems: [{ path: 'action.projectile.name' }],
   });
-  write('rig_anim.jsonc', '{');
+  write('rig_anim.json', '{');
   expect(await run('check', 'rig')).toMatchObject({
     ok: false,
-    problems: [{ file: 'rig_anim.jsonc' }],
+    problems: [{ file: 'rig_anim.json' }],
   });
 });
 
@@ -248,4 +270,137 @@ it('applies escaped pointers and array insertions without mutating the source', 
   }
   expect(() => applyPatch(source, [{ op: 'replace', path, value: Infinity }])).toThrow('finite');
   expect(source[key]).toEqual([1, 2]);
+});
+
+it('checks shot and burst roles, validates opening blast data and protects the role on edits', async () => {
+  const projectile = {
+    ...rig,
+    name: 'Spark',
+    type: 1,
+    projectileKind: 'burst',
+    defaultAnimation: 'airborne',
+  };
+  const hit = {
+    radius: 3,
+    color: [0, 0, 0, 1],
+    damage: 1,
+    angle: 20,
+    growth: 1,
+    knockback: 5,
+    effect: 'fire',
+  };
+  const action = { kind: 'fire', projectile: { name: 'Spark' } };
+  write('spark.json', JSON.stringify(projectile));
+  write(
+    'spark_anim.json',
+    JSON.stringify({
+      airborne: {
+        keyframes: [{ duration: 3, hurtbubbles: pose, hitbubbles: [hit] }, { duration: 1 }],
+      },
+    })
+  );
+  write('rig.json', JSON.stringify({ ...rig, action }));
+  expect(await run('check', 'Rig')).toMatchObject({
+    ok: false,
+    problems: [{ path: 'action.projectile.name' }],
+  });
+  expect(await run('check', 'Spark')).toMatchObject({ ok: true });
+  expect(await run('clone', 'Spark', 'Flame')).toMatchObject({
+    summary: { registration: 'burstNames' },
+  });
+  const patch = (field: string, path: string, value: unknown) =>
+    run('patch', 'Spark', field, JSON.stringify([{ op: 'replace', path, value }]), '--write');
+  expect(await patch('moves', '/airborne/keyframes/0/hitbubbles/0/effect', 'mist')).toMatchObject({
+    ok: false,
+    written: false,
+  });
+  await expect(patch('body', '/projectileKind', 'shot')).rejects.toThrow('projectileKind');
+  write('spark.json', JSON.stringify({ ...projectile, projectileKind: 'shot' }));
+  expect(await run('check', '--strict')).toMatchObject({ ok: true });
+  write('rig.json', JSON.stringify({ ...rig, trap: { burst: 'Spark' } }));
+  expect(await run('check', 'Rig')).toMatchObject({
+    ok: false,
+    problems: [{ path: 'trap.burst' }],
+  });
+  write('spark.json', JSON.stringify({ ...projectile, projectileKind: undefined }));
+  expect(await run('check', '--strict')).toMatchObject({ ok: true });
+});
+
+it('does not write a no-op patch or reformat unrelated pose data', async () => {
+  const stage = join(root, 'app/assets/stages/arena.json');
+  const original = readFileSync(stage, 'utf8');
+  expect(
+    await run(
+      'patch',
+      'stages/arena',
+      'stage',
+      '[{"op":"test","path":"/order","value":0}]',
+      '--write'
+    )
+  ).toMatchObject({ written: false, changes: [] });
+  expect(readFileSync(stage, 'utf8')).toBe(original);
+  const text = JSON.stringify(moves, null, 2);
+  write('rig_anim.json', text);
+  expect(
+    await run('patch', 'Rig', 'moves', '[{"op":"replace","path":"/jab/iasa","value":1}]', '--write')
+  ).toMatchObject({ ok: true, written: true });
+  expect(read('rig_anim.json')).toBe(text.replace('"iasa": 2', '"iasa": 1'));
+});
+
+it('edits JSONC files but reports extensions the game skips in strict mode', async () => {
+  const stage = join(root, 'app/assets/stages/arena.json');
+  renameSync(stage, stage + 'c');
+  for (const name of ['rig.json', 'rig_anim.json'])
+    renameSync(join(data, name), join(data, name + 'c'));
+  expect(await run('check', 'Rig', '--strict')).toMatchObject({
+    ok: false,
+    problems: [
+      { file: 'rig.jsonc', severity: 'warn' },
+      { file: 'rig_anim.jsonc', severity: 'warn' },
+    ],
+  });
+  expect(await run('check', 'stages/arena', '--strict')).toMatchObject({
+    ok: false,
+    problems: [{ file: 'stages/arena.jsonc', severity: 'warn' }],
+  });
+  expect(await run('rename', 'Rig', 'jab', 'tap', '--write')).toMatchObject({
+    ok: true,
+    written: true,
+  });
+  expect(read('rig_anim.jsonc')).toContain('/* power */');
+  expect(existsSync(join(data, 'rig_anim.json'))).toBe(false);
+});
+
+it('rejects a scoped write when two animation files compete for the selected body', async () => {
+  const text = read('rig_anim.json');
+  write('rig_anim.jsonc', text);
+  expect(await run('check', 'Rig')).toMatchObject({ ok: false });
+  expect(await run('rename', 'Rig', 'jab', 'tap', '--write')).toMatchObject({
+    ok: false,
+    written: false,
+  });
+  expect(read('rig_anim.json')).toBe(text);
+  expect(read('rig_anim.jsonc')).toBe(text);
+});
+
+it('rejects conflicting bodies and misleading filenames in the scoped check', async () => {
+  write('other.json', JSON.stringify(rig));
+  write('other_anim.json', JSON.stringify(moves));
+  expect(await run('check', 'other')).toMatchObject({ ok: false });
+  expect(await run('check', 'rig')).toMatchObject({ ok: false });
+  write('other.json', JSON.stringify({ ...rig, name: 'Another' }));
+  expect(await run('check', 'other', '--strict')).toMatchObject({ ok: false });
+});
+
+it('protects the implicit opening and fighter item action poses', async () => {
+  write('rig.json', JSON.stringify({ ...rig, defaultAnimation: undefined }));
+  await expect(run('rename', 'Rig', 'idle', 'step')).rejects.toThrow('requires idle');
+  write('rig.json', JSON.stringify({ ...rig, itemGrip: { point: 9, up: 'idle', forward: 'jab' } }));
+  expect(await run('check', 'Rig')).toMatchObject({
+    ok: false,
+    problems: expect.arrayContaining([
+      expect.objectContaining({ path: 'itemGrip.point' }),
+      expect.objectContaining({ move: 'crouched' }),
+    ]),
+  });
 });

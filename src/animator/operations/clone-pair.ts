@@ -1,7 +1,18 @@
 import { patchJson } from '../../patch-json';
-import { parseCharacterDocument } from '../parsing';
+import { dataFileKey } from '../../utils';
+import { parseAnimationDocument, parseCharacterDocument } from '../parsing';
+import type { EntityData } from '../types';
 import { assertRoundTrip } from './document-patch';
 import { isCharacterDataFile } from '../../app/file-names';
+
+function registrationFor(body: EntityData) {
+  if (body.npc) return 'npcNames';
+  if (body.type === 2) return 'itemNames';
+  if (body.type !== 1) return 'a character module and the roster';
+  if (body.projectileKind === 'shot') return 'shotNames';
+  if (body.projectileKind === 'burst') return 'burstNames';
+  return 'shotNames or burstNames';
+}
 
 /** Prepare a new, unregistered pair. Never rename or replace the source. */
 export function clonePair(
@@ -18,7 +29,7 @@ export function clonePair(
   const file = stem + '.json';
   const animFile = stem + '_anim.json';
   for (const [key, text] of files) {
-    if ([file, animFile].includes(key.toLowerCase().replace(/\.jsonc$/, '.json')))
+    if ([stem, stem + '_anim'].includes(dataFileKey(key)))
       throw new Error('File already exists: ' + key);
     if (isCharacterDataFile(key) && parseCharacterDocument(text).name.toLowerCase() === stem)
       throw new Error('Entity name already exists: ' + name);
@@ -27,15 +38,9 @@ export function clonePair(
   const moves = files.get(animSource);
   if (!original || !moves) throw new Error('Save both source files before cloning');
   const body = parseCharacterDocument(original);
+  parseAnimationDocument(moves);
   const next = { ...body, name };
   const text = patchJson(original, body, next);
   assertRoundTrip(text, next);
-  const registration = body.npc
-    ? 'npcNames'
-    : body.type === 2
-      ? 'itemNames'
-      : body.type === 1
-        ? 'shotNames or burstNames'
-        : 'a character module and the roster';
-  return { file, animFile, text, moves, registration };
+  return { file, animFile, text, moves, registration: registrationFor(body) };
 }

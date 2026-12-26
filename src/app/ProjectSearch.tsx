@@ -29,6 +29,7 @@ export function ProjectSearch({
   const [notice, setNotice] = useState('');
   const index = useMemo(() => {
     const project = readProject(new Map(library.files().map((f) => [f.name, f.content])), {
+      standalone: library.kind === 'upload',
       file: selectedFile ?? undefined,
       body: state.character ?? undefined,
       moves: state.parsed ?? undefined,

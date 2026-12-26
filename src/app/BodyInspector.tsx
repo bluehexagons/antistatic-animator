@@ -5,7 +5,15 @@ import { kindOf, type Problem } from '../animator/project';
 import { NumberInput } from './NumberInput';
 
 type Field = { path: string[]; value: string | number | boolean; saved: unknown };
-const identity = new Set(['name', 'type', 'npc', 'category', 'hurtbubbles', 'bystander']);
+const identity = new Set([
+  'name',
+  'type',
+  'projectileKind',
+  'npc',
+  'category',
+  'hurtbubbles',
+  'bystander',
+]);
 function fields(value: unknown, saved: unknown, path: string[] = []): Field[] {
   if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean')
     return [{ path, value, saved }];
@@ -53,7 +61,11 @@ export function BodyInspector({
       <div className="bodyHead">
         <div className="sidebarHeadingRow">
           <strong>{body.name}</strong>
-          <span className="entityKind">{kindOf(body)}</span>
+          <span className="entityKind">
+            {body.type === 1 && typeof body.projectileKind === 'string'
+              ? body.projectileKind
+              : kindOf(body)}
+          </span>
         </div>
         <div className="stageHint">
           {file} · {body.hurtbubbles.length} bones

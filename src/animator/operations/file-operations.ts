@@ -68,7 +68,10 @@ const patchAnimations = (text: string, original: AnimationMap, current: Animatio
       formattingOptions: FORMAT_OPTS,
       getInsertionIndex: index === undefined ? undefined : () => index,
     });
-    text = JSONC.applyEdits(text, edits);
+    text = JSONC.applyEdits(
+      text,
+      edits.map((edit) => ({ ...edit, content: reformatHurtbubbleArrays(edit.content) }))
+    );
   };
   const removed = new Set(Object.keys(original).filter((name) => !Object.hasOwn(current, name)));
   const renamed = new Set<string>();
@@ -114,10 +117,7 @@ export const renderAnimationFile = (
     if (!original) {
       return renderCleanAnimationFile(parsed);
     }
-    const patched = patchAnimations(originalText, original, parsed);
-    if (patched === originalText) return originalText;
-    const text = reformatHurtbubbleArrays(patched);
-    return text.endsWith('\n') ? text : `${text}\n`;
+    return patchAnimations(originalText, original, parsed);
   }
   // No original text — fall back to a clean stringify.
   return renderCleanAnimationFile(parsed);

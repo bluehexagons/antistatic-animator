@@ -103,16 +103,19 @@ function commit(
   read: string[]
 ) {
   const saved: string[] = [];
-  for (const name of read) {
+  const verify = (name: string) => {
     const path = paths.get(name);
     if (!path || !lstatSync(path).isFile() || readFileSync(path, 'utf8') !== files.get(name))
       throw new Error('Source changed, read it again: ' + name);
-  }
+  };
+  read.forEach(verify);
   try {
     for (const [name, content] of changes) {
       const path = paths.get(name)!;
-      if (files.has(name)) writeFileAtomic(path, content);
-      else writeFileSync(path, content, { flag: 'wx' });
+      if (files.has(name)) {
+        verify(name);
+        writeFileAtomic(path, content);
+      } else writeFileSync(path, content, { flag: 'wx' });
       saved.push(name);
     }
   } catch (error) {
@@ -259,6 +262,7 @@ export async function author(args: string[], cwd: string) {
       ...result,
       ...sampleFrame(pair.body, details(pair, field).animation, Number(argument)),
     };
+  if (!stage && !files.has(pair.animFile)) return { ...result, ok: false, written: false };
   const changes = new Map<string, string>();
   const change = (file: string, text: string, value: unknown) => {
     assertRoundTrip(text, value);
@@ -274,7 +278,7 @@ export async function author(args: string[], cwd: string) {
       change(stage, renderStageFile(files.get(stage), next), next);
     } else if (field === 'body') {
       const body = applyPatch(pair.body, patch, edits);
-      for (const key of ['name', 'type', 'npc', 'category'])
+      for (const key of ['name', 'type', 'projectileKind', 'npc', 'category'])
         if (body[key] !== pair.body[key])
           throw new Error('Cannot change ' + key + ' on an existing entity');
       change(pair.file, patchJson(files.get(pair.file)!, pair.body, body), body);

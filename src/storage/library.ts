@@ -8,6 +8,7 @@
  */
 
 import type { StorageBackend } from './types';
+import { dataFileKey } from '../utils';
 
 export type LibraryListener = () => void;
 
@@ -117,23 +118,22 @@ export class Library {
   async verifySources(names: string[], creating: string[] = []): Promise<void> {
     const { backend, backendGeneration } = this;
     if (!backend?.canSave) return;
-    if (creating.length) {
-      const existing = await backend.list();
-      for (const name of creating) {
-        const stem = name.toLowerCase().replace(/\.jsonc?$/, '');
-        if (existing.some((file) => file.toLowerCase().replace(/\.jsonc?$/, '') === stem))
-          throw new StorageConflictError(name);
-      }
-    }
-    for (const name of names) {
-      const expected = this.cache.get(name);
-      if (expected === undefined) throw new StorageConflictError(name);
-      const current = await backend.read(name);
-      if (current !== expected || this.cache.get(name) !== expected)
+    const sources = new Map(names.map((name) => [name, this.cache.get(name)]));
+    const existing = await backend.list();
+    for (const name of [...names, ...creating]) {
+      const key = dataFileKey(name);
+      const matches = existing.filter((file) => dataFileKey(file) === key);
+      if (sources.has(name) ? matches.length !== 1 || matches[0] !== name : matches.length !== 0)
         throw new StorageConflictError(name);
     }
+    for (const [name, expected] of sources)
+      if (expected === undefined || (await backend.read(name)) !== expected)
+        throw new StorageConflictError(name);
     if (this.backendGeneration !== backendGeneration)
       throw new Error('Source changed while saving');
+    for (const [name, expected] of sources)
+      if (this.cache.get(name) !== expected) throw new StorageConflictError(name);
+    for (const name of creating) if (this.cache.has(name)) throw new StorageConflictError(name);
   }
 
   /** Update local cache; persistence depends on the backend. */

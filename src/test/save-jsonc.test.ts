@@ -139,7 +139,7 @@ describe('renderAnimationFile', () => {
     expect(JSON.parse(out)).toEqual(parsed);
   });
 
-  it('always ends with a trailing newline', () => {
+  it('preserves an existing trailing newline and adds one to new files', () => {
     const parsed: AnimationMap = {
       idle: {
         type: 'movement',
@@ -151,6 +151,7 @@ describe('renderAnimationFile', () => {
       },
     };
     expect(renderAnimationFile(ORIGINAL, parsed).endsWith('\n')).toBe(true);
+    expect(renderAnimationFile(ORIGINAL.trimEnd(), parsed).endsWith('\n')).toBe(false);
     expect(renderAnimationFile(undefined, parsed).endsWith('\n')).toBe(true);
   });
 });

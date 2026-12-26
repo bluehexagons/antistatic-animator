@@ -660,6 +660,5 @@ export const renderStageFile = (originalText: string | undefined, stage: StageDo
   if (!original) {
     return cleanOutput;
   }
-  const output = patchJson(originalText, original, stage);
-  return output.endsWith('\n') ? output : `${output}\n`;
+  return patchJson(originalText, original, stage);
 };

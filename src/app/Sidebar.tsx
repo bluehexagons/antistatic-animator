@@ -30,6 +30,7 @@ export interface SidebarProps {
   /** Animations with unsaved changes. */
   changedAnimations: ReadonlySet<string>;
 
+  unreadableMoves?: boolean;
   onAddAnimation: () => void;
   onDuplicateAnimation: () => void;
   onDeleteAnimation: () => void;
@@ -80,6 +81,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectAnimation,
   animationKeyframeCounts,
   changedAnimations,
+  unreadableMoves,
   onAddAnimation,
   onDuplicateAnimation,
   onDeleteAnimation,
@@ -263,6 +265,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               className="btn"
               title="Add an animation that starts from the open pose"
+              disabled={unreadableMoves}
               onClick={onAddAnimation}
             >
               New
