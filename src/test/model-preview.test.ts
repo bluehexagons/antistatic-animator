@@ -47,6 +47,19 @@ describe('local model preview', () => {
     expect(fighterModels(character, pose, [], lookup, () => undefined)).toEqual([]);
   });
 
+  it('accepts an absent preview catalog but reports malformed exports', async () => {
+    const read = vi.fn(async () => {
+      throw new Error('Model asset not found');
+    });
+    const source = new ModelSource({ list: async () => [], read });
+    await expect(source.previewCatalog()).resolves.toBeNull();
+    await expect(source.previewCatalog()).resolves.toBeNull();
+    expect(read).toHaveBeenCalledExactlyOnceWith(PREVIEW_DATA);
+
+    const broken = new ModelSource({ list: async () => [], read: async () => '{' });
+    await expect(broken.previewCatalog()).rejects.toThrow(SyntaxError);
+  });
+
   it('loads an optional game-local catalog and validates captured matrices', async () => {
     const exported = {
       version: 1,

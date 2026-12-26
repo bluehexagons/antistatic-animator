@@ -9,13 +9,14 @@ those files change.
 ## Setup
 
 1. Run Antistatic from a development checkout.
-2. Enable **Live Reload** in Antistatic's main options screen. It is disabled
-   by default.
+2. In Antistatic, enable **Settings → Tools → Live Reload**. This checks for
+   character files changed while Live Reload was off.
 3. Open that Antistatic checkout as the animator's **Local** source.
 4. Enable **Live sync** in the animator toolbar.
-5. Enter training mode in Antistatic. Character animation changes replace
-   matching live entities. Stage changes preview the current stage's visuals;
-   keep the stage name and order unchanged. Changes are saved after a short debounce.
+5. Enter Training in Antistatic. Edit a fighter, item, NPC or projectile and
+   pause briefly for the save. Even in frozen Training, the reloaded move's
+   opening pose appears before you step the game. For stage previews, edit the
+   active stage's visuals and keep its name and order unchanged.
 
 Live sync is intentionally available only for the Electron local source. The
 browser File System Access and upload backends cannot reliably identify the

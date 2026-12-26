@@ -109,7 +109,11 @@ contextBridge.exposeInMainWorld('nodeAPI', {
   },
   models: {
     list: (): Promise<string[]> => ipcRenderer.invoke('storage-models-list'),
-    read: (name: string): Promise<string> => ipcRenderer.invoke('storage-models-read', name),
+    read: async (name: string): Promise<string> => {
+      const text: string | null = await ipcRenderer.invoke('storage-models-read', name);
+      if (text === null) throw new Error(`Model asset not found: ${name}`);
+      return text;
+    },
   },
   path: {
     resolve: (...parts: string[]): string => callSync('path-resolve', ...parts),

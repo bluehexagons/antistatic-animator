@@ -7,7 +7,7 @@ import { AntistaticProcessManager } from './runtime/antistatic';
 import { discoverGameSources, resolveGameSource } from './runtime/game-source';
 import { importPreview } from './runtime/import-preview';
 import { writeFileAtomic } from './storage/atomic-write';
-import { isModelAsset, MODEL_FILE_RE } from './storage/types';
+import { isModelAsset, MODEL_FILE_RE, PREVIEW_DATA } from './storage/types';
 
 const antistatic = new AntistaticProcessManager();
 const applicationUrl = pathToFileURL(path.join(import.meta.dirname, 'index.html')).href;
@@ -338,11 +338,18 @@ ipcMain.handle('storage-models-list', async (event) => {
     .map((entry) => entry.name);
 });
 
-ipcMain.handle('storage-models-read', (event, name: unknown) => {
+ipcMain.handle('storage-models-read', async (event, name: unknown) => {
   if (typeof name !== 'string' || !isModelAsset(name)) {
     throw new Error('only model files can be read from the models directory');
   }
-  return fs.promises.readFile(modelPath(event, name), 'utf8');
+  const file = modelPath(event, name);
+  try {
+    return await fs.promises.readFile(file, 'utf8');
+  } catch (error) {
+    // Most game checkouts have no exported catalog. Electron logs every rejected IPC call.
+    if (name === PREVIEW_DATA && (error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
 });
 
 ipcMain.on('storage-fs-write', (event, filename: unknown, content: unknown) => {
