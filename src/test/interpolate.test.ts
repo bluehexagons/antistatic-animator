@@ -99,6 +99,20 @@ describe('interpolatedPose', () => {
     expect(previousPose(animation, 1, 0)).toEqual(interpolatedPose(animation, 0, 2));
   });
 
+  it('holds repeated poses before tweening from the last repeat', () => {
+    const animation: Animation = {
+      keyframes: [
+        { duration: 2, hurtbubbles: [0, 12, 1, 1] },
+        { duration: 3, hurtbubbles: true },
+        { duration: 1, hurtbubbles: true },
+        { duration: 1, hurtbubbles: [6, 4, 2, 2] },
+      ],
+    };
+    expect(interpolatedPose(animation, 0, 1)).toEqual([0, 12, 1, 1]);
+    expect(interpolatedPose(animation, 1, 2)).toEqual([0, 12, 1, 1]);
+    expect(interpolatedPose(animation, 2, 0)).toEqual([3, 8, 1.5, 1]);
+  });
+
   it('holds omitted poses and uses the terminal keyframe as the destination', () => {
     const anim: Animation = {
       keyframes: [

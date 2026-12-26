@@ -126,6 +126,13 @@ export function lintAnimation(
   for (let i = 0; i < animation.keyframes.length; i++) {
     const kf: Keyframe = animation.keyframes[i];
 
+    if (kf.hurtbubbles === true && !animation.keyframes[i - 1]?.hurtbubbles) {
+      issues.push({
+        severity: 'error',
+        keyframe: i,
+        message: 'A repeated pose needs hurtbubbles on the preceding keyframe.',
+      });
+    }
     if (Array.isArray(kf.hurtbubbles)) {
       const points = kf.hurtbubbles.length / 4;
       if (!Number.isInteger(points) || points < bonePoints) {

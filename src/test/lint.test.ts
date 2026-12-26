@@ -31,6 +31,15 @@ describe('lintAnimation', () => {
     expect(issues.filter((i) => i.severity === 'error')).toEqual([]);
   });
 
+  it('requires a preceding pose for repeated hurtbubbles', () => {
+    const repeat = { duration: 2, hurtbubbles: true } as const;
+    const animation = animationWith({ keyframes: [repeat, repeat, { duration: 3 }, repeat] });
+    const issues = lintAnimation(sampleCharacter(), animation);
+    expect(
+      issues.filter((issue) => /repeated pose/.test(issue.message)).map((issue) => issue.keyframe)
+    ).toEqual([0, 3]);
+  });
+
   it('flags wrong hurtbubble count', () => {
     const issues = lintAnimation(
       sampleCharacter(),

@@ -29,7 +29,7 @@ import {
 } from '../animator/rendering/character-info';
 import type { CameraState } from '../animator/context/AnimatorContext';
 import { HitbubbleColors, HurtbubbleStateById, HurtbubbleStateId } from '../animator/schema';
-import { interpolatedPose, previousPose } from '../animator/operations/interpolate';
+import { interpolatedPose, keyframePose, previousPose } from '../animator/operations/interpolate';
 import { HURTBUBBLE_MODEL_TRANSFORM_FIELDS } from '../animator/operations/model-transforms';
 import {
   interpolatedModelTransformFrame,
@@ -627,8 +627,8 @@ export const StageViewer: React.FC<StageViewerProps> = ({
   const renderOnionSkin = () => {
     if (!showOnion) return null;
     const ghosts: React.ReactNode[] = [];
-    const prev = animation.keyframes[keyframe - 1]?.hurtbubbles;
-    const next = animation.keyframes[keyframe + 1]?.hurtbubbles;
+    const prev = keyframePose(animation, keyframe - 1);
+    const next = keyframePose(animation, keyframe + 1);
     if (Array.isArray(prev)) {
       ghosts.push(<g key="onion-prev">{renderPoseGhost(prev, 'var(--hit)', 'prev')}</g>);
     }

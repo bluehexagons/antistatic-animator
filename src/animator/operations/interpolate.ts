@@ -15,16 +15,25 @@ export const resolvedPose = (animation: Animation, keyframe: number): number[] |
   return null;
 };
 
+/** A repeated pose is a keyframe boundary, unlike a frame with no pose at all. */
+export const keyframePose = (animation: Animation, keyframe: number): number[] | null => {
+  const pose = animation.keyframes[keyframe]?.hurtbubbles;
+  if (pose === true) return resolvedPose(animation, keyframe - 1);
+  return Array.isArray(pose) ? pose : null;
+};
+
 const nextPoseIndex = (animation: Animation, keyframe: number): number => {
   for (let i = keyframe + 1; i < animation.keyframes.length; i++) {
-    if (Array.isArray(animation.keyframes[i]?.hurtbubbles)) return i;
+    const pose = animation.keyframes[i]?.hurtbubbles;
+    if (pose === true || Array.isArray(pose)) return i;
   }
   return -1;
 };
 
 const sourcePoseIndex = (animation: Animation, keyframe: number): number => {
   for (let i = keyframe; i >= 0; i--) {
-    if (Array.isArray(animation.keyframes[i]?.hurtbubbles)) return i;
+    const pose = animation.keyframes[i]?.hurtbubbles;
+    if (pose === true || Array.isArray(pose)) return i;
   }
   return -1;
 };
@@ -71,8 +80,8 @@ export const interpolatedPose = (
   const ease = easeFn((kf as { tween?: string }).tween);
   const u = ease(t);
 
-  const b = animation.keyframes[next].hurtbubbles;
-  if (!Array.isArray(b)) return from;
+  const b = keyframePose(animation, next);
+  if (!b) return from;
   // Poses can differ in length, as when only one sets a point aside for a held
   // opponent. The game tweens the points both have.
   const out = from.slice();

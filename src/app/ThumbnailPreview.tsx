@@ -4,6 +4,7 @@
  */
 
 import React, { useMemo } from 'react';
+import { keyframePose } from '../animator/operations/interpolate';
 import { radiusScales } from '../animator/rendering/character-info';
 import type { Animation, EntityData } from '../animator/types';
 
@@ -18,8 +19,7 @@ export const ThumbnailPreview: React.FC<ThumbnailPreviewProps> = ({
   animation,
   keyframeIndex,
 }) => {
-  const kf = animation.keyframes[keyframeIndex];
-  const hb = kf?.hurtbubbles;
+  const hb = keyframePose(animation, keyframeIndex);
   const { hurt } = radiusScales(character);
 
   const view = useMemo(() => {

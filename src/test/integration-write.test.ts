@@ -92,7 +92,8 @@ describe('load → edit → save integration', () => {
     const attack = parsed.attack;
     const kf = attack.keyframes[0];
     kf.duration = 99;
-    const hb = kf.hurtbubbles!;
+    const hb = kf.hurtbubbles;
+    if (!Array.isArray(hb)) throw new Error('Expected an authored pose');
     // Move the head bone (indices 0-3: x, y, r, state)
     hb[0] = 15; // x
     hb[1] = 20; // y

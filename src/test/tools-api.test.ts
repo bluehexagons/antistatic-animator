@@ -11,6 +11,12 @@ describe('Tools API', () => {
   let mockAnimation: Animation;
   let tools: ReturnType<typeof createTools>;
 
+  const idlePose = () => {
+    const pose = mockParsed.idle.keyframes[0].hurtbubbles;
+    if (!Array.isArray(pose)) throw new Error('Expected a pose in the first idle keyframe');
+    return pose;
+  };
+
   beforeEach(() => {
     mockParsed = {
       idle: {
@@ -127,7 +133,7 @@ describe('Tools API', () => {
 
   describe('insertBubble', () => {
     it('should insert a bubble at specified index', () => {
-      const originalLength = mockParsed.idle.keyframes[0].hurtbubbles?.length ?? 0;
+      const originalLength = idlePose().length;
 
       // Insert at index 1 (after first bubble)
       const insertions = Array.from(tools.insertBubble(1));
@@ -142,7 +148,7 @@ describe('Tools API', () => {
       });
 
       // Hurtbubbles array should be longer after insertion
-      expect(mockParsed.idle.keyframes[0].hurtbubbles?.length).toBe(originalLength + 4);
+      expect(idlePose().length).toBe(originalLength + 4);
     });
 
     it('should skip keyframes without hurtbubbles', () => {
@@ -157,7 +163,7 @@ describe('Tools API', () => {
     });
 
     it('should append a bubble at index -1', () => {
-      const original = mockParsed.idle.keyframes[0].hurtbubbles?.slice() ?? [];
+      const original = idlePose().slice();
       const insertions = Array.from(tools.insertBubble(-1));
 
       expect(insertions.length).toBeGreaterThan(0);
@@ -165,21 +171,21 @@ describe('Tools API', () => {
     });
 
     it('should ignore an out-of-range index', () => {
-      const originalLength = mockParsed.idle.keyframes[0].hurtbubbles?.length ?? 0;
+      const originalLength = idlePose().length;
       const insertions = Array.from(tools.insertBubble(99));
       expect(insertions.length).toBe(0);
-      expect(mockParsed.idle.keyframes[0].hurtbubbles?.length).toBe(originalLength);
+      expect(idlePose().length).toBe(originalLength);
     });
   });
 
   describe('deleteBubble', () => {
     it('should delete a bubble at specified index', () => {
-      const originalLength = mockParsed.idle.keyframes[0].hurtbubbles?.length ?? 0;
+      const originalLength = idlePose().length;
 
       tools.deleteBubble(0);
 
       // Should remove 4 elements (one bubble)
-      expect(mockParsed.idle.keyframes[0].hurtbubbles?.length).toBe(originalLength - 4);
+      expect(idlePose().length).toBe(originalLength - 4);
     });
 
     it('should skip keyframes without hurtbubbles', () => {
@@ -191,19 +197,19 @@ describe('Tools API', () => {
     });
 
     it('should delete the last bubble at index -1', () => {
-      const originalLength = mockParsed.idle.keyframes[0].hurtbubbles?.length ?? 0;
+      const originalLength = idlePose().length;
 
       tools.deleteBubble(-1);
 
-      expect(mockParsed.idle.keyframes[0].hurtbubbles?.length).toBe(originalLength - 4);
+      expect(idlePose().length).toBe(originalLength - 4);
     });
 
     it('should ignore an out-of-range index', () => {
-      const originalLength = mockParsed.idle.keyframes[0].hurtbubbles?.length ?? 0;
+      const originalLength = idlePose().length;
 
       tools.deleteBubble(99);
 
-      expect(mockParsed.idle.keyframes[0].hurtbubbles?.length).toBe(originalLength);
+      expect(idlePose().length).toBe(originalLength);
     });
   });
 });

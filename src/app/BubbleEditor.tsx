@@ -39,7 +39,7 @@ export const BubbleEditor: React.FC<BubbleEditorProps> = ({
     const handler = (event: KeyboardEvent) => {
       const nudge = nudgeFor(event);
       const i = selectedBubble * FIELDS;
-      if (!nudge || !hb || i < 0 || i >= hb.length) return;
+      if (!nudge || !Array.isArray(hb) || i < 0 || i >= hb.length) return;
       event.preventDefault();
       hb[i] = tidy((hb[i] ?? 0) + nudge.dx);
       hb[i + 1] = tidy((hb[i + 1] ?? 0) + nudge.dy);
@@ -49,7 +49,8 @@ export const BubbleEditor: React.FC<BubbleEditorProps> = ({
     return () => window.removeEventListener('keydown', handler);
   }, [selectedBubble, hb, onChange]);
 
-  if (!hb || !Array.isArray(hb) || hb.length === 0) {
+  if (hb === true) return <div className="listEmpty">This keyframe repeats the previous pose.</div>;
+  if (!Array.isArray(hb) || hb.length === 0) {
     return <div className="listEmpty">No hurtbubbles in this keyframe</div>;
   }
 

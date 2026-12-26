@@ -11,6 +11,8 @@ import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Animation, EntityData } from '../animator/types';
 import { StageViewer } from '../app/StageViewer';
+import { BubbleEditor } from '../app/BubbleEditor';
+import { ThumbnailPreview } from '../app/ThumbnailPreview';
 import { Inspector } from '../app/Inspector';
 import { Timeline } from '../app/Timeline';
 
@@ -82,6 +84,32 @@ const animation: Animation = {
 const noop = () => {};
 
 describe('render smoke', () => {
+  it('shows a repeated pose in the timeline and identifies it in the inspector', () => {
+    const held: Animation = {
+      keyframes: [
+        { duration: 3, hurtbubbles: pose },
+        { duration: 1, hurtbubbles: true },
+      ],
+    };
+    const thumbnail = (index: number) =>
+      renderToStaticMarkup(
+        <ThumbnailPreview character={character} animation={held} keyframeIndex={index} />
+      );
+    expect(thumbnail(1)).toEqual(thumbnail(0));
+    expect(thumbnail(1)).not.toContain('empty');
+    const inspector = renderToStaticMarkup(
+      <BubbleEditor
+        character={character}
+        animation={held}
+        keyframe={1}
+        selectedBubble={0}
+        onSelectBubble={noop}
+        onChange={noop}
+      />
+    );
+    expect(inspector).toContain('repeats the previous pose');
+  });
+
   it('StageViewer renders with every overlay enabled', () => {
     const html = renderToStaticMarkup(
       <StageViewer

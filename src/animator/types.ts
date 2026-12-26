@@ -73,7 +73,8 @@ export type Hurtbubble = number;
 export type Keyframe = {
   duration: number;
   hitbubbles?: Hitbubble[] | true; // true = reference to previous keyframe
-  hurtbubbles?: Hurtbubble[];
+  /** A true value repeats the previous pose at this keyframe. Omission extends a tween. */
+  hurtbubbles?: Hurtbubble[] | true;
   /** Per-bone attached-model x/y/rotation transforms; true continues previous. */
   hurtbubbleModelTransforms?: true | unknown;
   /** Tween the pose from this keyframe toward the next using `tween`. */
