@@ -1676,7 +1676,7 @@ const Shell: React.FC = () => {
             <ErrorBoundary label="Body inspector">
               <BodyInspector
                 templates={bodies}
-                links={<Links select={jumpTo} />}
+                links={<Links file={selectedFile} select={jumpTo} />}
                 key={selectedFile}
                 file={selectedFile}
                 issues={bodyIssues}
@@ -1698,7 +1698,7 @@ const Shell: React.FC = () => {
                   ) : undefined
                 }
                 cues={sound.names}
-                links={<Links select={jumpTo} />}
+                links={<Links file={selectedFile} select={jumpTo} />}
                 ground={
                   gameRoot ? (
                     <GroundPreview

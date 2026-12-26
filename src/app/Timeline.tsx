@@ -10,7 +10,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import type { Animation, EntityData, Keyframe } from '../animator/types';
 import { objHas } from '../utils';
 import { frameData } from '../animator/operations/frame-data';
-import { cloneKeyframe } from '../animator/operations/keyframe-ops';
+import { cloneKeyframe, resequenceKeyframes } from '../animator/operations/keyframe-ops';
 import { mirrorAnimation } from '../animator/operations/mirror';
 import {
   copyKeyframe,
@@ -73,12 +73,19 @@ export const Timeline: React.FC<TimelineProps> = ({
     copyKeyframe(animation.keyframes[i]);
     setClipReady(true);
   };
+  const changeOrder = (order: Keyframe[], select: number) => {
+    onPlayingChange(false);
+    animation.keyframes = resequenceKeyframes(character, animation, order);
+    onAnimationChange();
+    onKeyframeSelect(select);
+    onTickChange(0);
+  };
+  const insertAfter = (i: number, frame: Keyframe) => {
+    changeOrder(animation.keyframes.toSpliced(i + 1, 0, frame), i + 1);
+  };
   const pasteAfter = (i: number) => {
     const kf = pasteKeyframe();
-    if (!kf) return;
-    animation.keyframes.splice(i + 1, 0, kf);
-    onAnimationChange();
-    onKeyframeSelect(i + 1);
+    if (kf) insertAfter(i, kf);
   };
 
   // Animation loop. Direction = +1 normally, flipped for ping-pong reverse leg.
@@ -215,36 +222,17 @@ export const Timeline: React.FC<TimelineProps> = ({
     onTickChange(0);
   };
 
-  const addKeyframe = (src: Keyframe) => {
-    animation.keyframes.push(src);
-    onAnimationChange();
-    onKeyframeSelect(animation.keyframes.length - 1);
-  };
-  const cloneLastAndAdd = () => {
-    const last = animation.keyframes.length - 1;
-    const src = last >= 0 ? cloneKeyframe(animation.keyframes[last]) : newKeyframe();
-    addKeyframe(src);
-  };
-  const cloneAt = (i: number, side: 'left' | 'right') => {
-    const src = animation.keyframes[i] ? cloneKeyframe(animation.keyframes[i]) : newKeyframe();
-    animation.keyframes.splice(side === 'left' ? i : i + 1, 0, src);
-    onAnimationChange();
-    onKeyframeSelect(side === 'left' ? i : i + 1);
-  };
-  const swap = (i: number, side: 'left' | 'right') => {
-    const j = side === 'left' ? i - 1 : i + 1;
-    if (j < 0 || j >= animation.keyframes.length) return;
-    const tmp = animation.keyframes[i];
-    animation.keyframes[i] = animation.keyframes[j];
-    animation.keyframes[j] = tmp;
-    onAnimationChange();
-    onKeyframeSelect(j);
+  const cloneAt = (i: number) =>
+    insertAfter(i, animation.keyframes[i] ? cloneKeyframe(animation.keyframes[i]) : newKeyframe());
+  const cloneLastAndAdd = () => cloneAt(animation.keyframes.length - 1);
+  const swap = (i: number, j: number) => {
+    const order = animation.keyframes.slice();
+    [order[i], order[j]] = [order[j], order[i]];
+    changeOrder(order, j);
   };
   const remove = (i: number) => {
-    if (animation.keyframes.length <= 1) return;
-    animation.keyframes.splice(i, 1);
-    onAnimationChange();
-    onKeyframeSelect(Math.max(0, i - 1));
+    if (animation.keyframes.length <= 2) return;
+    changeOrder(animation.keyframes.toSpliced(i, 1), Math.max(0, i - 1));
   };
 
   // Scrub support: pointerdown on the strip background (not on a thumb) sets
@@ -499,7 +487,8 @@ export const Timeline: React.FC<TimelineProps> = ({
                   <button
                     type="button"
                     aria-label="Swap keyframe left"
-                    onClick={(e) => (e.stopPropagation(), swap(i, 'left'))}
+                    disabled={i === 0}
+                    onClick={(e) => (e.stopPropagation(), swap(i, i - 1))}
                     title="Swap left"
                   >
                     ⇐
@@ -507,7 +496,8 @@ export const Timeline: React.FC<TimelineProps> = ({
                   <button
                     type="button"
                     aria-label="Swap keyframe right"
-                    onClick={(e) => (e.stopPropagation(), swap(i, 'right'))}
+                    disabled={terminal}
+                    onClick={(e) => (e.stopPropagation(), swap(i, i + 1))}
                     title="Swap right"
                   >
                     ⇒
@@ -515,7 +505,7 @@ export const Timeline: React.FC<TimelineProps> = ({
                   <button
                     type="button"
                     aria-label="Clone keyframe"
-                    onClick={(e) => (e.stopPropagation(), cloneAt(i, 'right'))}
+                    onClick={(e) => (e.stopPropagation(), cloneAt(i))}
                     title="Clone"
                   >
                     ⎘
@@ -523,8 +513,13 @@ export const Timeline: React.FC<TimelineProps> = ({
                   <button
                     type="button"
                     aria-label="Delete keyframe"
+                    disabled={animation.keyframes.length <= 2}
                     onClick={(e) => (e.stopPropagation(), remove(i))}
-                    title="Delete"
+                    title={
+                      animation.keyframes.length <= 2
+                        ? 'Keep an opening pose and a destination'
+                        : 'Delete'
+                    }
                   >
                     ✕
                   </button>

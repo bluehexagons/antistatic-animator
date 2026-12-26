@@ -440,6 +440,40 @@ it('compares reach and frame windows without changing the move', async () => {
     ]),
   });
 });
+it('maps defense, effects and contact callbacks to playable frame numbers', async () => {
+  const jab = {
+    ...moves.jab,
+    itanEnd: 1,
+    invinStart: 3,
+    invinEnd: 4,
+    armored: true,
+    armorStart: 5,
+    events: [
+      { effect: 'glow', start: 1, end: 5 },
+      { effect: 'glow', when: 'hitbubbles' },
+    ],
+    keyframes: [
+      {
+        ...moves.jab.keyframes[0],
+        spawn: { name: 'Spark' },
+        hitbubbles: [{ radius: 3, start: 1, end: 3, onHit: 'bounce' }],
+      },
+      ...moves.jab.keyframes.slice(1),
+    ],
+  };
+  write('rig_anim.json', JSON.stringify({ ...moves, jab }));
+  expect(await run('analyze', 'Rig', 'jab')).toMatchObject({
+    markers: expect.arrayContaining([
+      { kind: 'Defense', label: 'intangible', first: 1, last: 2 },
+      { kind: 'Defense', label: 'invincible', first: 4, last: 5 },
+      { kind: 'Defense', label: 'armored', first: 1, last: 7 },
+      { kind: 'Effect', label: 'glow', first: 2, last: 5 },
+      { kind: 'Effect', label: 'glow on hitbubbles', first: 2, last: 4 },
+      { kind: 'Callback', label: 'onHit → bounce', first: 2, last: 3 },
+      { kind: 'Spawn', label: 'Spark', first: 1, last: 1 },
+    ]),
+  });
+});
 it('reviews a guarded multi-document batch and rejects stale inputs or failed tests before any write', async () => {
   await run('clone', 'Rig', 'Twin', '--write');
   const edits = [

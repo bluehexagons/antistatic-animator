@@ -176,6 +176,24 @@ it.each([
   expect(project.files[file + '.json']).toBe(source);
 });
 
+it('keeps two poses and promotes a zero-duration destination when adding another', async () => {
+  await click('jab');
+  const changed = animations();
+  changed.jab.keyframes[1].duration = 0;
+  await act(async () => {
+    project.changeOutside('fixture_anim.json', JSON.stringify(changed));
+    await vi.advanceTimersByTimeAsync(100);
+  });
+  await click('Reload changed');
+  expect(button('Delete keyframe').disabled).toBe(true);
+  expect(button('Swap keyframe left').disabled).toBe(true);
+  await click('Add keyframe');
+  expect(button('Delete keyframe').disabled).toBe(false);
+  expect(button('Swap keyframe right').disabled).toBe(true);
+  await click('Save *');
+  expect(saved().jab.keyframes.map((k) => k.duration)).toEqual([3, 1, 0]);
+});
+
 describe('undo in the editor', () => {
   it('undoes the first edit after opening an animation', async () => {
     await click('jab');

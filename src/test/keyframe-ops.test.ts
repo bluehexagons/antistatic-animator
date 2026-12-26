@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { cloneKeyframe } from '../animator/operations/keyframe-ops';
+import { cloneKeyframe, resequenceKeyframes } from '../animator/operations/keyframe-ops';
 import type { Keyframe } from '../animator/types';
 
 describe('Keyframe Operations', () => {
@@ -95,5 +95,26 @@ describe('Keyframe Operations', () => {
       expect((cloned as typeof original).tween).toBe('easeInOut');
       expect((cloned as typeof original).customProp).toBe('test');
     });
+  });
+});
+
+describe('timeline changes', () => {
+  const body = { name: 'Example', hurtbubbles: [] };
+  const opening = { duration: 4, hurtbubbles: [1, 2, 3, 1], hitbubbles: [{ radius: 5 }] };
+  const repeat: Keyframe = { duration: 3, hurtbubbles: true, hitbubbles: true };
+  const destination = { duration: 0, hurtbubbles: [4, 5, 6, 1] };
+  const move = { keyframes: [opening, repeat, destination] };
+  it('promotes a zero-length destination without changing the source pose or new destination', () => {
+    const copy = cloneKeyframe(destination);
+    const frames = resequenceKeyframes(body, move, [...move.keyframes, copy]);
+    expect(frames.map((k) => k.duration)).toEqual([4, 3, 1, 0]);
+    expect(destination.duration).toBe(0);
+  });
+  it('preserves inherited poses and hit data when removing the opening keyframe', () => {
+    const [first] = resequenceKeyframes(body, move, [repeat, destination]);
+    expect(first.hurtbubbles).toEqual(opening.hurtbubbles);
+    expect(first.hurtbubbles).not.toBe(opening.hurtbubbles);
+    expect(first.hitbubbles).toMatchObject([{ radius: 5 }]);
+    expect(repeat.hurtbubbles).toBe(true);
   });
 });

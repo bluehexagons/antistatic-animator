@@ -47,6 +47,10 @@ is a destination and contributes no frames. Windup counts frames before the
 first hit, recovery counts through the last playable frame after the last
 hit, and interruptibility from `iasa` is shown separately.
 
+The timeline keeps at least two poses. Moving a zero-duration destination
+into the playable part of a move gives it one frame. If removing or moving
+a keyframe breaks a repeated pose, the editor fills in the pose it used.
+
 The display numbers keyframes from 1. JSON indices, the `keyframe` and `tick`
 fields in command output, and JSON Pointer paths start at **0**. A keyframe
 of `-1` means a move-level or document-level result. The sample includes
@@ -92,7 +96,9 @@ code and need changes there before another item can use them.
 ### Trace a move and its dependencies
 
 Expand **Move analysis** to compare timing and reach with a second move.
-Click an event to jump to it. The overlay combines hit paths at a fixed
+Click an event to jump to it. Defense windows, hit callbacks and timed
+effects use the same one-based frame numbers as the timeline. Conditional
+events show when they can run. The overlay combines hit paths at a fixed
 origin, with the comparison in blue. Select **Linked entities** in Body
 or the move inspector to follow a spawn or find the move that creates it.
 Save first when changing entities.

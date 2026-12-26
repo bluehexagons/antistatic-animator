@@ -7,8 +7,7 @@ import { library } from '../storage/library';
 
 type Study = ReturnType<typeof analyze>;
 function Coverage({ a, b }: { a: Study; b: Study | null }) {
-  const points = [...a.coverage, ...(b?.coverage ?? [])];
-  if (!points.length) return null;
+  if (!a.coverage.length && !b?.coverage.length) return null;
   const bounds = [a.bounds, b?.bounds];
   const x = Math.min(0, ...bounds.map((v) => v?.left ?? 0)) - 5;
   const y = Math.min(0, ...bounds.map((v) => v?.bottom ?? 0)) - 5;
@@ -49,7 +48,8 @@ export function MoveStudy({ jump }: { jump?: (k: number, tick: number) => void }
   const body = state.character!,
     animation = state.animation!;
   const [compare, set] = useState('');
-  const second = state.parsed?.[compare];
+  const second =
+    state.parsed && Object.hasOwn(state.parsed, compare) ? state.parsed[compare] : undefined;
   const a = useMemo(() => analyze(body, animation), [animation, body]);
   const b = useMemo(() => (second ? analyze(body, second) : null), [body, second]);
   const laneNames = [...new Set(a.markers.map((m) => m.kind))];
@@ -95,6 +95,9 @@ export function MoveStudy({ jump }: { jump?: (k: number, tick: number) => void }
         </tbody>
       </table>
       <Coverage a={a} b={b} />
+      {(a.coverage.length > 5000 || (b?.coverage.length ?? 0) > 5000) && (
+        <p>Showing the first 5000 hit samples per move. Reach includes all samples.</p>
+      )}
       {(a.limited || b?.limited) && <p>Coverage available for moves up to 3000 frames.</p>}
       <p className="stageHint">
         Pose units at a fixed origin. Use Playtest for motion, conditions and launch paths.
@@ -130,7 +133,7 @@ export function MoveStudy({ jump }: { jump?: (k: number, tick: number) => void }
     </>
   );
 }
-export function Links({ select }: { select: (row: SearchRow) => boolean }) {
+export function Links({ select, file }: { select: (row: SearchRow) => boolean; file: string }) {
   const { state } = useAnimator();
   const body = state.character!;
   const project = useMemo(
@@ -138,9 +141,9 @@ export function Links({ select }: { select: (row: SearchRow) => boolean }) {
       readProject(new Map(library.files().map((f) => [f.name, f.content])), {
         body,
         moves: state.parsed ?? {},
-        file: body.name.toLowerCase() + '.json',
+        file,
       }),
-    [body, state.parsed, library.version]
+    [file, body, state.parsed, library.version]
   );
   const links = entityLinks(project.pairs, body.name);
   return (

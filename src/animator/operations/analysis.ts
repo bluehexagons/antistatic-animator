@@ -25,13 +25,30 @@ export function analyze(body: EntityData, animation: Animation) {
       first: timing.interruptibleFrom,
       last: timing.duration,
     });
+  // The game's defense bounds are zero-based and inclusive. A negative
+  // bound is open, and an explicit always-on flag takes precedence.
+  const window = (kind: string, label: string, first: number, last: number) => {
+    first = Math.max(1, Math.ceil(first));
+    last = Math.min(timing.duration, Math.floor(last));
+    if (first <= last) markers.push({ kind, label, first, last });
+  };
+  for (const [flag, prefix, label] of [
+    ['itan', 'itan', 'intangible'],
+    ['invin', 'invin', 'invincible'],
+    ['armored', 'armor', 'armored'],
+  ]) {
+    const from = Number(animation[prefix + 'Start'] ?? -1);
+    const to = Number(animation[prefix + 'End'] ?? -1);
+    if (animation[flag]) window('Defense', label, 1, timing.duration);
+    else if (from >= 0 || to >= 0)
+      window('Defense', label, from + 1, to < 0 ? timing.duration : to + 1);
+  }
   const callbacks = moveEvents(animation);
   let start = 1;
   for (let k = -1; k < animation.keyframes.length - 1; k++) {
     const fields = k < 0 ? animation : animation.keyframes[k];
     const last = k < 0 ? timing.duration : start + animation.keyframes[k].duration - 1;
-    const add = (kind: string, label: string, end = last) =>
-      markers.push({ kind, label, first: start, last: end });
+    const add = (kind: string, label: string, end = last) => window(kind, label, start, end);
     if (k >= 0) {
       const pose = resolvedPose(animation, k) ?? [];
       const states = new Set<unknown>(body.hurtbubbles.map((b) => pose[b.i1 * 4 + 3]));
@@ -40,8 +57,6 @@ export function analyze(body: EntityData, animation: Animation) {
       );
       if (special.length) add('Defense', special.map((s) => s.name).join(', '));
     }
-    for (const key of ['invincible', 'intangible', 'protected', 'armor'])
-      if (fields[key]) add('Defense', key);
     const changes = ['dx', 'dy', 'speed', 'accel', 'slide', 'jump', 'airborne']
       .filter((key) => fields[key] !== undefined)
       .map((key) => key + ' ' + fields[key]);
@@ -49,13 +64,42 @@ export function analyze(body: EntityData, animation: Animation) {
     if (Array.isArray(fields.cancellable) && fields.cancellable.length)
       add('Cancel', fields.cancellable.join(', '));
     if (fields.audio) add('Audio', String(fields.audio), start);
-    if (fields.shot || fields.spawn)
-      add('Spawn', String((fields.shot as { name?: string })?.name ?? fields.spawn), start);
-    if (Array.isArray(fields.events))
-      for (const event of fields.events) if (event?.effect) add('Effect', String(event.effect));
-    for (const event of callbacks)
-      if (event.keyframe === k)
-        add('Callback', event.field + ' → ' + event.value, event.field === 'start' ? start : last);
+    const spawn = fields.shot ?? fields.spawn;
+    if (spawn) {
+      const name = typeof spawn === 'string' ? spawn : (spawn as { name?: string }).name;
+      if (typeof name === 'string' && name) add('Spawn', name, start);
+    }
+    if (k < 0 && Array.isArray(animation.events)) {
+      for (const event of animation.events) {
+        if (!event?.effect) continue;
+        const label = String(event.effect);
+        if (event.when === 'hitbubbles') {
+          // The renderer gates this light on the first bubble and includes its end tick.
+          for (const hit of timing.hits)
+            if (hit.hit === 0) {
+              const end = hit.first - hit.tick + animation.keyframes[hit.keyframe].duration - 1;
+              window('Effect', label + ' on hitbubbles', hit.first, Math.min(end, hit.last + 1));
+            }
+        } else {
+          window(
+            'Effect',
+            label,
+            Number(event.start ?? 0) + 1,
+            Number(event.end ?? timing.duration)
+          );
+        }
+      }
+    }
+    for (const event of callbacks) {
+      if (event.keyframe !== k) continue;
+      const label = event.field + ' → ' + event.value;
+      if (event.hit !== undefined) {
+        const hit = timing.hits.find((h) => h.keyframe === k && h.hit === event.hit);
+        if (hit) window('Callback', label, hit.first, hit.last);
+      } else if (event.field === 'end') window('Callback', label, last, last);
+      else
+        add('Callback', label, ['start', 'effect', 'spawn'].includes(event.field) ? start : last);
+    }
     if (k >= 0) start = last + 1;
   }
   const coverage: { frame: number; x: number; y: number; r: number; x2: number; y2: number }[] = [];
