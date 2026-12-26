@@ -5,6 +5,7 @@ import {
 } from './animator/operations/document-patch';
 import { renderAnimationFile } from './animator/operations/file-operations';
 import { parseAnimationDocument, parseCharacterDocument } from './animator/parsing';
+import { stripDataExtension } from './app/file-names';
 import { readProject } from './animator/project';
 import { patchJson } from './patch-json';
 import { parseStageDocument, renderStageFile } from './stage/document';
@@ -19,18 +20,17 @@ export function batch(files: Map<string, string>, operations: unknown) {
     const { target, field, patch } = entry ?? {};
     if (typeof target !== 'string' || !['body', 'moves', 'stage'].includes(field))
       throw new Error('Expected target, field and patch');
-    const pairs = project.pairs.filter((p) => p.body.name === target);
-    const file =
+    const targets =
       field === 'stage'
-        ? target + '.json'
-        : pairs.length === 1
-          ? field === 'moves'
-            ? pairs[0].animFile
-            : pairs[0].file
-          : '';
+        ? [...project.stages.keys()].filter(
+            (file) => target === file || stripDataExtension(file) === target
+          )
+        : project.pairs
+            .filter((p) => p.body.name === target)
+            .map((p) => (field === 'moves' ? p.animFile : p.file));
+    const file = targets[0];
     const original = proposed.get(file);
-    if (!original || (field === 'stage' && !project.stages.has(file)))
-      throw new Error('Unknown or ambiguous target ' + target);
+    if (targets.length !== 1 || !original) throw new Error('Unknown or ambiguous target ' + target);
     const edits: PatchChange[] = [];
     let text: string;
     let next: object;

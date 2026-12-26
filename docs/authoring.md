@@ -124,10 +124,12 @@ npm run --silent author -- audit PracticeRock
 ```
 
 Use the guarded write procedure below for both steps. Only `register`
-changes TypeScript. It recognizes the current game registries, reuses
+changes TypeScript. It parses the selected registry declarations, reuses
 template visuals and hooks, and increments item rules for nonfighters.
 Fighter variants share the original character module and handler table.
 Choose the original fighter as the template. Review the entire diff.
+Registration requires the game's lowercase `.json` filenames and static
+registry entries. Resolve conflicting menu or appearance entries first.
 `audit` checks roster declarations, model names, menu icons, NPC looks and
 installed item/NPC translation keys. It cannot verify custom callbacks.
 Give distinct content its own labels and assets in the sister projects.
@@ -152,7 +154,7 @@ npm run --silent author -- check Rock --strict
 ```
 
 For related edits, `batch` accepts an ordered array of objects with
-`target` (entity name or `stages/NAME`), `field` (`body`, `moves`,
+`target` (entity name or stage path such as `stages/NAME` or `stages/NAME.jsonc`), `field` (`body`, `moves`,
 `stage`) and `patch` (the same operation array as above). Use
 `npm run --silent author -- batch - --strict < edits.json`. The editor
 validates the combined result. Both batch and registration bind the

@@ -1,6 +1,7 @@
 /** Read a checkout's asset and registration declarations without loading its code. */
 import { existsSync, readFileSync, readdirSync, realpathSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
+import { initializer, parseRegistry, registryNames } from './registry-source';
 import { kindOf, record, type Pair } from './animator/project';
 
 export function audit(root: string, pairs: Pair[]) {
@@ -14,6 +15,15 @@ export function audit(root: string, pairs: Pair[]) {
       cache.set(path, readFileSync(file, 'utf8'));
     }
     return cache.get(path)!;
+  };
+  const tables = new Map<string, string[]>();
+  const entries = (path: string, key: string) => {
+    const id = path + '#' + key;
+    if (!tables.has(id)) {
+      const value = initializer(parseRegistry(path, read(path)), key);
+      tables.set(id, registryNames(value) ?? []);
+    }
+    return tables.get(id)!;
   };
   const catalog = (dir: string, ext: string) => {
     const folder = join(root, dir);
@@ -51,21 +61,12 @@ export function audit(root: string, pairs: Pair[]) {
           ? 'npc-definitions'
           : 'item-definitions') +
       '.ts';
-    const declaration = read(source)
-      .split('export const ' + list)[1]
-      ?.split(';')[0];
-    if (!declaration?.includes("'" + name + "'"))
+    if (!entries(source, list).includes(name))
       issues.push('Missing ' + list + ' registration in ' + source);
-    const hasEntry = (table: string) =>
-      read(table)
-        .split('\n')
-        .some(
-          (line) =>
-            line.trim().startsWith(name + ':') || line.trim().startsWith('get ' + name + '(')
-        );
     if (kind === 'npc' || kind === 'item') {
-      if (!hasEntry('app/src/ui/' + kind + '-icons.ts')) issues.push('Missing menu icon');
-      if (kind === 'npc' && !hasEntry('app/src/gfx/npc-rendering.ts'))
+      if (!entries('app/src/ui/' + kind + '-icons.ts', kind + 'Icons').includes(name))
+        issues.push('Missing menu icon');
+      if (kind === 'npc' && !entries('app/src/gfx/npc-rendering.ts', 'npcLooks').includes(name))
         issues.push('Missing NPC appearance');
       const label = typeof body.label === 'string' ? body.label : '';
       if (!label) issues.push('Missing translation key');

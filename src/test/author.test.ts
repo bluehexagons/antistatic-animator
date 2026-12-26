@@ -477,11 +477,40 @@ it('reviews a guarded multi-document batch and rejects stale inputs or failed te
   expect(read('rig.json')).toContain('/* world */ 11');
   expect(read('twin_anim.json')).toContain('/* power */ 12');
 });
+it('targets the same JSONC stage by stem or full path in a batch', async () => {
+  const stage = join(root, 'app/assets/stages/arena.json');
+  renameSync(stage, stage + 'c');
+  const operations = [
+    {
+      target: 'stages/arena',
+      field: 'stage',
+      patch: [{ op: 'replace', path: '/order', value: 2 }],
+    },
+    {
+      target: 'stages/arena.jsonc',
+      field: 'stage',
+      patch: [
+        { op: 'test', path: '/order', value: 2 },
+        { op: 'replace', path: '/order', value: 3 },
+      ],
+    },
+  ];
+  const args = ['batch', JSON.stringify(operations)];
+  const plan = await run(...args);
+  expect(plan).toMatchObject({ ok: true, changes: ['stages/arena.jsonc'] });
+  expect(
+    await run(...args, '--write', '--expect', String('revision' in plan && plan.revision))
+  ).toMatchObject({ written: true });
+  expect(await run('inspect', 'stages/arena')).toMatchObject({ stage: { order: 3 } });
+  expect(existsSync(stage)).toBe(false);
+});
+
 it('registers a fighter variant without overwriting unrelated declarations', async () => {
   await run('clone', 'Rig', 'Twin', '--write');
   mkdirSync(join(root, 'app/src/game'), { recursive: true });
   const roster = join(root, 'app/src/game/characters.ts');
-  writeFileSync(roster, "export const characters: string[] = ['Rig'];");
+  const comment = "// export const characters: string[] = ['Rig'];";
+  writeFileSync(roster, comment + "\nexport const characters: string[] = ['Rig'];");
   const module = join(root, 'app/characters/rig.ts');
   writeFileSync(
     module,
@@ -499,6 +528,9 @@ it('registers a fighter variant without overwriting unrelated declarations', asy
       String('revision' in plan && plan.revision)
     )
   ).toMatchObject({ written: true });
+  expect(readFileSync(roster, 'utf8')).toBe(
+    comment + "\nexport const characters: string[] = ['Rig', 'Twin'];"
+  );
   expect(readFileSync(module, 'utf8')).toContain("characterBuilder('Twin', { init })");
   expect(await run('audit', 'Twin')).toMatchObject({ ok: true });
   await expect(run('register', 'Twin', 'Rig')).rejects.toThrow(/registered/);
