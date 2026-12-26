@@ -198,6 +198,31 @@ it('blocks malformed edits, invalid bodies, missing spawn targets and strict war
   }
 });
 
+it('keeps unplayable fighter poses and grips out of live files without strict mode', async () => {
+  const source = read('rig_anim.json');
+  const body = read('rig.json');
+  for (const keyframes of [
+    [{ duration: 2, hurtbubbles: pose }],
+    [{ duration: 2 }, { duration: 1, hurtbubbles: pose }],
+  ]) {
+    const patch = [{ op: 'replace', path: '/jab/keyframes', value: keyframes }];
+    expect(await run('patch', 'Rig', 'moves', JSON.stringify(patch), '--write')).toMatchObject({
+      ok: false,
+      written: false,
+    });
+  }
+  const value = { point: 0, forward: 'jab', up: 'idle', x: 'invalid' };
+  const patch = [{ op: 'add', path: '/itemGrip', value }];
+  const result = await run('patch', 'Rig', 'body', JSON.stringify(patch), '--write');
+  expect(result).toMatchObject({
+    ok: false,
+    written: false,
+    problems: expect.arrayContaining([expect.objectContaining({ path: 'itemGrip.x' })]),
+  });
+  expect(read('rig_anim.json')).toBe(source);
+  expect(read('rig.json')).toBe(body);
+});
+
 it('validates changes against the stage schema before writing', async () => {
   const edit = (value: unknown) =>
     run(

@@ -126,6 +126,7 @@ export function bodyProblems(body: EntityData, moves: AnimationMap, file: string
     error('defaultAnimation', 'Expected an animation name');
   if (body.itemGrip) {
     const grip = record(body.itemGrip);
+    for (const key of ['x', 'y']) if (grip[key] !== undefined) numeric(key, grip, 'itemGrip.');
     for (const key of ['forward', 'up'])
       if (typeof grip[key] !== 'string' || !grip[key])
         error('itemGrip.' + key, 'Expected a throw pose animation');
@@ -288,10 +289,7 @@ export function pairProblems({ file, animFile, body, moves }: Pair): Problem[] {
     try {
       for (const issue of lintAnimation(body, animation, names))
         issues.push({ ...issue, file: animFile, move });
-      if (
-        kindOf(body) !== 'fighter' &&
-        (animation.keyframes.length < 2 || !Array.isArray(animation.keyframes[0]?.hurtbubbles))
-      )
+      if (animation.keyframes.length < 2 || !Array.isArray(animation.keyframes[0]?.hurtbubbles))
         issues.push({
           file: animFile,
           move,
