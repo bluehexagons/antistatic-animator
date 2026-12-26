@@ -23,6 +23,22 @@ declare global {
       ) => Promise<Electron.OpenDialogReturnValue>;
       launchAntistatic: (rootDir: string) => Promise<AntistaticLaunchResult>;
       stopAntistatic: () => Promise<void>;
+      runScenario: (
+        root: string,
+        scenario: import('../runtime/scenario').Scenario
+      ) => Promise<import('../runtime/scenario').Run>;
+      onReload: (
+        listener: (
+          root: string,
+          report: {
+            target: string;
+            status: string;
+            frame?: number;
+            slotCleared?: boolean;
+            reason?: string;
+          }
+        ) => void
+      ) => () => void;
       onAntistaticGameExit: (listener: () => void) => () => void;
       startAntistaticAgentPlay: (options: AgentPlayOptions) => Promise<AgentPlayReady>;
       requestAntistaticAgentPlay: (request: AgentPlayRequest) => Promise<AgentPlayResponse>;

@@ -46,6 +46,7 @@ export interface ToolbarProps {
 
   gameAvailable: boolean;
   gameActive: boolean;
+  onPlaytest?: () => void;
   onOpenGameTools: () => void;
 }
 
@@ -98,6 +99,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onResetCamera,
   gameAvailable,
   gameActive,
+  onPlaytest,
   onOpenGameTools,
 }) => {
   const toggleStyle = (on: boolean, color = 'var(--accent)') => ({
@@ -243,6 +245,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         </span>
       </button>
 
+      {onPlaytest && (
+        <button className="btn" type="button" onClick={onPlaytest}>
+          Playtest
+        </button>
+      )}
       {gameAvailable && (
         <button
           type="button"

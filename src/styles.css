@@ -3183,3 +3183,97 @@ button.btn.ghost:hover {
   justify-content: space-between;
   min-height: 48px;
 }
+
+.playtest,
+.reloadNotice {
+  position: fixed;
+  z-index: 18;
+  top: 58px;
+  right: 12px;
+  padding: 14px;
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100vh - 76px);
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-1);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+.playtest header,
+.traces {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.playtest details,
+.playtest .gamePanelActions,
+.testReadout {
+  margin: 10px 0;
+}
+.playtest summary {
+  cursor: pointer;
+  color: var(--accent-warm);
+  padding: 5px 0;
+}
+.playtest textarea {
+  width: 100%;
+  height: 170px;
+  font-family: var(--font-mono);
+  background: var(--bg-0);
+  color: var(--fg);
+}
+.playtest .gamePanelForm {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  margin-bottom: 10px;
+}
+.traces > * {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+.trace {
+  background: var(--bg-0);
+  height: 198px;
+  border-radius: var(--radius);
+}
+.testReadout {
+  font: 11px/1.6 var(--font-mono);
+  color: var(--fg-dim);
+}
+.playSummary {
+  color: var(--good);
+}
+.reloadNotice {
+  top: auto;
+  bottom: 14px;
+  right: 14px;
+  width: auto;
+  max-width: min(470px, 92vw);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  color: var(--fg);
+  text-align: left;
+}
+
+button.btn.ghost.primary {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.toolbar .btn {
+  white-space: nowrap;
+}
+@media (max-width: 1120px) {
+  .toolbar .brand span,
+  .toolbar .brandMark + span {
+    display: none;
+  }
+  .toolbar .sourceChip {
+    flex: 1;
+    min-width: 0;
+  }
+  .toolbar {
+    overflow-x: auto;
+  }
+}

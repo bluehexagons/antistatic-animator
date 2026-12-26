@@ -51,6 +51,8 @@ export interface AgentPlayResponse {
 }
 
 export interface AgentPlayOptions {
+  /** Main process only, generated for one isolated scenario. */
+  scenarioDirectory?: string;
   rootDir: string;
   startMode: AntistaticStartMode;
   compile: boolean;

@@ -71,3 +71,12 @@ running game's data directory.
 The live-update contract is filesystem-based and deliberately has no network
 protocol. That keeps the editor useful with a normal local checkout and avoids
 adding a development-only socket to the shipped game.
+
+Launch the **source** game through **Game tools** to receive applied frame
+numbers, Training save-slot invalidation, deferred edits and rejection
+reasons. Stage acknowledgements cover visuals only. A pending save is not
+confirmation of application. Check that Live Reload is enabled and both
+programs have the same checkout open. Reports use the launcher's local
+parent/child IPC, with no socket. Independently launched games and packaged
+copies do not report back. See [Playtest](authoring.md#run-a-reproducible-playtest)
+for repeatable offline runs.

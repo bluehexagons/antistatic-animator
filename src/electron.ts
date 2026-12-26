@@ -9,6 +9,10 @@ import { importPreview } from './runtime/import-preview';
 import { writeFileAtomic } from './storage/atomic-write';
 import { isModelAsset, MODEL_FILE_RE, PREVIEW_DATA } from './storage/types';
 
+import { runScenario } from './runtime/run-scenario';
+import type { Scenario } from './runtime/scenario';
+const tests = new AntistaticProcessManager();
+let testing = false;
 const antistatic = new AntistaticProcessManager();
 const applicationUrl = pathToFileURL(path.join(import.meta.dirname, 'index.html')).href;
 
@@ -192,10 +196,32 @@ ipcMain.handle('showOpenDialog', (event, config) => {
   return dialog.showOpenDialog(config);
 });
 
+ipcMain.handle('runScenario', async (event, rootDir: unknown, scenario: Scenario) => {
+  const root = selectedRoot(event, rootDir);
+  if (testing) throw new Error('A playtest is already running');
+  testing = true;
+  try {
+    const prepared = ['app/dist/src/netplay-worker.js', 'build/Release/antistatic.node'].every(
+      (file) => fs.existsSync(path.join(root, file))
+    );
+    return await runScenario(root, scenario, tests, !prepared);
+  } finally {
+    testing = false;
+  }
+});
+
 ipcMain.handle('launchAntistatic', (event, rootDir: unknown) => {
-  return antistatic.launchGame(selectedRoot(event, rootDir), () => {
-    if (!event.sender.isDestroyed()) event.sender.send('antistatic-game-exit');
-  });
+  const root = selectedRoot(event, rootDir);
+  return antistatic.launchGame(
+    root,
+    () => {
+      if (!event.sender.isDestroyed()) event.sender.send('antistatic-game-exit');
+    },
+    (report) => {
+      if (!event.sender.isDestroyed() && storageRoots.get(event.sender.id)?.requested === root)
+        event.sender.send('animator-reload', root, report);
+    }
+  );
 });
 
 ipcMain.handle('stopAntistatic', (event) => {
@@ -505,5 +531,5 @@ app.on('will-quit', (event) => {
   if (disposing) return;
   event.preventDefault();
   disposing = true;
-  void antistatic.dispose().finally(() => app.quit());
+  void Promise.all([antistatic.dispose(), tests.dispose()]).finally(() => app.quit());
 });

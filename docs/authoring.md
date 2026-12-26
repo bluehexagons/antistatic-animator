@@ -138,3 +138,55 @@ A partial import can report missing dependencies. For a trusted game
 checkout, also run `npm run check:game` to execute the game compatibility
 checks, including handler registration and preview comparisons. Complete
 the relevant gameplay tests in the game checkout for changed behavior.
+
+## Run a reproducible playtest
+
+Use a trusted **source checkout** with game dependencies and native prerequisites.
+Open a saved move, body or stage in Electron and choose **Playtest**. Choose
+the stage, facing, target and spacing. **Run test** uses the real Training
+worker. **Pin baseline**, edit, save and rerun to compare. **Repeat on save**
+works while the panel is hidden for the same selection. It resets when you
+change selection. Rebuild the game after TypeScript or native edits. The
+panel reuses prepared game output and builds it when missing.
+
+Drag the frame slider to inspect ground-adjusted limbs, active hits, motion
+and the opponent's launch. The first frame follows one simulation step.
+Choose **Start holding the opponent** for a throw, or **Equip** for a prop.
+Use a top segment's zero-based index from Agent Play's inspect-world and
+set Start X to check a slope or edge. The default floor is the longest top.
+Supply up to 12 comma-separated frames for in-game screenshots. Stage tests
+start a fresh worker so saved collision, hazard and wind changes take effect.
+
+Use **Scenario JSON** → **Record assertions** to copy the observed test
+into a JSON file. **Load setup** accepts the same JSON. For example
+
+```json
+{"fighter":"Silicon","opponent":"Carbon","stage":"Plane","frames":12,
+ "setup":{"entity":"Silicon","move":"jab","face":-1},
+ "expect":{"damage":2,"firstHit":5,"active":[5]}}
+```
+
+The separate play CLI executes the selected game's code. Use trusted
+checkouts for both paths. Give a JSON filename or `-` for stdin.
+
+```sh
+npm run --silent play -- scenario jab.json --game ../antistatic
+npm run --silent play -- assert jab.json
+npm run --silent play -- compare jab.json --against /path/to/baseline
+npm run --silent play -- capture jab.json --out local-artifacts/jab-take
+```
+
+Runs start with a fixed seed and fresh profile. The CLI prepares the game
+unless you pass `--no-compile`. Use 1–300 frames. `scenario` returns every
+sample. `assert` requires expectations. All modes fail on unmet expectations.
+Damage is the final player-two damage minus starting damage, firstHit the first
+frame above starting damage or null, active the subject's hit frames and
+spawned the unique other non-player names in first-seen order. Compare
+reports all frames with different poses, motion, hits or entity state.
+Capture creates a new directory with PNGs, a contact sheet and run JSON.
+Set `captures` to an array of frame numbers to select specific shots.
+
+For an integration check after building the game, run
+`npm run check:live -- ../antistatic`. It copies the game into a temporary
+directory, exercises guarded writes, reload, save-slot invalidation, rejection
+and repair in Training, then removes the copy.

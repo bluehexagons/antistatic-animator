@@ -98,9 +98,14 @@ const resolveGameLaunch = (rootDir: string): GameLaunchSpec => {
 };
 
 export const buildAgentPlayArgs = (
-  options: Pick<AgentPlayOptions, 'startMode' | 'compile' | 'render' | 'softwareGl' | 'resolution'>
+  options: Pick<
+    AgentPlayOptions,
+    'startMode' | 'compile' | 'render' | 'softwareGl' | 'resolution' | 'scenarioDirectory'
+  >
 ): string[] => {
   const args = ['scripts/agent-play.mjs'];
+  if (options.scenarioDirectory)
+    args.push('--seed', '123,456,789,101', '--screenshot-dir', options.scenarioDirectory);
   if (!options.compile) args.push('--no-compile');
   args.push('--start', options.startMode, '--timeout-ms', String(DEFAULT_TIMEOUT_MS));
   if (options.render || options.softwareGl)
@@ -367,24 +372,37 @@ type AgentPlayLaunch = { session: AgentPlaySession | null; ready: boolean };
 export class AntistaticProcessManager {
   private gameProcess: ChildProcess | null = null;
   private gamePath = '';
+  private gameRoot = '';
   private gameStopping: Promise<void> | null = null;
   private agentLaunch: AgentPlayLaunch | null = null;
   private agentStopping: Promise<void> = Promise.resolve();
 
-  async launchGame(rootDir: string, onExit?: () => void): Promise<AntistaticLaunchResult> {
+  async launchGame(
+    rootDir: string,
+    onExit?: () => void,
+    onReload?: (report: unknown) => void
+  ): Promise<AntistaticLaunchResult> {
     if (this.gameStopping) await this.gameStopping;
     if (this.gameProcess && isRunning(this.gameProcess)) {
+      if (this.gameRoot !== resolve(rootDir))
+        throw new Error('Stop the running game before launching another checkout');
       return { command: this.gamePath, path: this.gamePath };
     }
     const launch = resolveGameLaunch(rootDir);
     const child = spawn(launch.command, launch.args, {
       cwd: launch.cwd,
+      env: launch.source ? { ...process.env, ANTISTATIC_ANIMATOR: '1' } : process.env,
       detached: process.platform !== 'win32',
       stdio: launch.source ? ['ignore', 'ignore', 'ignore', 'ipc'] : 'ignore',
     });
     child.channel?.unref();
+    child.on('message', (message: unknown) => {
+      if (this.gameProcess === child && (message as { type?: string })?.type === 'animator-reload')
+        onReload?.((message as { report: unknown }).report);
+    });
     this.gameProcess = child;
     this.gamePath = launch.path;
+    this.gameRoot = resolve(rootDir);
     let exitNotified = false;
     const notifyExit = () => {
       if (exitNotified) return;

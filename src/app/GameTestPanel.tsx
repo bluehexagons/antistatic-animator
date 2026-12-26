@@ -259,7 +259,7 @@ export const GameTestPanel: React.FC<GameTestPanelProps> = ({
           <section className="gamePanelSection">
             <div className="gamePanelSectionTitle">Windowed game</div>
             <p className="gamePanelHint">
-              Launch the packaged build, or fall back to the repository's npm start script.
+              Launch a local installation or checkout. Source launches report Live Reload results.
             </p>
             <div className="gamePanelActions">
               <button

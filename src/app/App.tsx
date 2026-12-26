@@ -6,6 +6,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { Playtest } from './Playtest';
+import { frameData } from '../animator/operations/frame-data';
 import { ProjectSearch } from './ProjectSearch';
 import { BodyInspector } from './BodyInspector';
 import { clonePair } from '../animator/operations/clone-pair';
@@ -186,6 +188,28 @@ const Shell: React.FC = () => {
 
   const gameAvailable = detectCapabilities().hasElectron;
   const gameRoot = library.kind === 'electron' && library.ready ? library.label : '';
+  const [testing, setTesting] = useState(false);
+  const [saves, setSaves] = useState(0);
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    setNotice('');
+    if (!gameRoot || !window.electronAPI?.onReload) return;
+    return window.electronAPI.onReload((root, r) => {
+      if (root !== gameRoot || typeof r?.target !== 'string' || typeof r.status !== 'string')
+        return;
+      setNotice(
+        [
+          r.target,
+          r.status,
+          Number.isInteger(r.frame) ? 'frame ' + r.frame : '',
+          r.slotCleared ? 'Training slot cleared' : '',
+          typeof r.reason === 'string' ? r.reason : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      );
+    });
+  }, [gameRoot]);
 
   useEffect(() => {
     if (!showPicker || !gameAvailable || !window.electronAPI?.listGameSources) return;
@@ -700,6 +724,13 @@ const Shell: React.FC = () => {
           );
           if (stillOpen()) markSaved({ stage: documents.stage });
         }
+        if (stillOpen() && !clean) {
+          setSaves((v) => v + 1);
+          if (gamePath?.startsWith(gameRoot) && gamePath.endsWith('run-local.mjs'))
+            setNotice('Saved · awaiting game reload');
+          else if (liveSync && gameRoot)
+            setNotice('Saved · launch the source game from Game tools for reload reports');
+        }
       } catch (err) {
         if (err instanceof StorageConflictError && stillOpen()) {
           setExternalFiles((files) => new Set(files).add(err.filename));
@@ -713,6 +744,9 @@ const Shell: React.FC = () => {
     [
       bodies,
       checkpoint,
+      gameRoot,
+      gamePath,
+      liveSync,
       externalChange,
       markSaved,
       mode,
@@ -1210,9 +1244,41 @@ const Shell: React.FC = () => {
         onRedo={redo}
         gameAvailable={gameAvailable}
         gameActive={agentReady !== null || gamePath !== null}
+        onPlaytest={
+          gameRoot && (mode === 'stage' ? hasStage : !!state.character)
+            ? () => setTesting(!testing)
+            : undefined
+        }
         onOpenGameTools={() => setShowGameTools(true)}
       />
 
+      {notice && (
+        <button
+          type="button"
+          className="reloadNotice"
+          onClick={() => setNotice('')}
+          title="Dismiss status"
+        >
+          <span role="status">{notice}</span> ×
+        </button>
+      )}
+      {gameRoot && (mode === 'stage' ? hasStage : !!state.character) && (
+        <Playtest
+          key={JSON.stringify([gameRoot, mode, selectedFile, state.animationName, state.stageFile])}
+          open={testing}
+          close={() => setTesting(false)}
+          root={gameRoot}
+          saves={saves}
+          dirty={saveDirty || externalChange}
+          bodies={bodies}
+          body={mode === 'character' ? (state.character ?? undefined) : undefined}
+          stage={mode === 'stage' ? state.stage?.name : undefined}
+          move={mode === 'character' ? state.animationName : undefined}
+          frames={
+            mode === 'character' && state.animation ? frameData(state.animation).duration : 30
+          }
+        />
+      )}
       {findOpen && (
         <ErrorBoundary label="Project search">
           <ProjectSearch

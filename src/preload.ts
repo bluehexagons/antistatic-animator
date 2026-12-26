@@ -74,6 +74,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   launchAntistatic: (rootDir: string): Promise<AntistaticLaunchResult> =>
     ipcRenderer.invoke('launchAntistatic', rootDir),
   stopAntistatic: (): Promise<void> => ipcRenderer.invoke('stopAntistatic'),
+  runScenario: (root: string, scenario: unknown) =>
+    ipcRenderer.invoke('runScenario', root, scenario),
+  onReload: (listener: (root: string, report: unknown) => void) => {
+    const handle = (_: Electron.IpcRendererEvent, root: string, report: unknown) =>
+      listener(root, report);
+    ipcRenderer.on('animator-reload', handle);
+    return () => {
+      ipcRenderer.off('animator-reload', handle);
+    };
+  },
   onAntistaticGameExit: (listener: () => void): (() => void) => {
     gameExitListeners.add(listener);
     return () => gameExitListeners.delete(listener);
