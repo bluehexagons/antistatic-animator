@@ -36,6 +36,17 @@ describe('Training evidence', () => {
       { key: 'firstHit', expected: 1, actual: 2 },
     ]);
   });
+  it('excludes the other player in mirror matches and tracks non-player attacks', () => {
+    const copy = structuredClone(run);
+    copy.scenario.opponent = 'A';
+    for (const sample of copy.samples) sample.entities[1].name = 'A';
+    copy.samples[0].hits = [{ ...copy.samples[1].hits[0], owner: 1 }];
+    expect(metrics(copy).active).toEqual([2]);
+    copy.scenario.setup.entity = 'Shot';
+    expect(metrics(copy).active).toEqual([]);
+    copy.samples[1].hits[0].owner = 2;
+    expect(metrics(copy).active).toEqual([2]);
+  });
   it('reports the first differing sample and rejects incomplete results', () => {
     const copy = structuredClone(run);
     copy.samples[1].entities[0].x = 10;

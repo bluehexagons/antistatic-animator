@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { kindOf } from '../animator/project';
 import type { EntityData } from '../animator/types';
 import {
@@ -24,22 +24,51 @@ interface Props {
   close: () => void;
 }
 
-function Trace({ run, index, paths }: { run: Run; index: number; paths: boolean }) {
-  const sample = run.samples[index];
-  const coords = run.samples.flatMap((s) => s.entities);
-  const axis = (get: (p: (typeof coords)[number]) => number) => {
-    const values = coords.map(get);
-    const start = Math.min(...values) - 55;
-    return [start, Math.max(...values) + 55 - start];
+// A common camera keeps world-space movement visible when comparing two runs.
+function traceBounds(runs: Run[]) {
+  let left = Infinity,
+    top = Infinity,
+    right = -Infinity,
+    bottom = -Infinity;
+  const include = (x: number, y: number, radius: number) => {
+    left = Math.min(left, x - radius);
+    right = Math.max(right, x + radius);
+    top = Math.min(top, y - radius);
+    bottom = Math.max(bottom, y + radius);
   };
-  const [x, w] = axis((e) => e.x),
-    [y, h] = axis((e) => e.y);
+  for (const run of runs)
+    for (const sample of run.samples) {
+      for (const e of sample.entities) {
+        include(e.x, e.y - 14, 50);
+        for (const [x, y, x2, y2, r] of e.pose) {
+          include(e.x + x, e.y + y, r);
+          include(e.x + x2, e.y + y2, r);
+        }
+      }
+      for (const b of sample.hits) {
+        include(b.x, b.y, b.radius);
+        include(b.x2, b.y2, b.radius);
+      }
+    }
+  return [left - 6, top - 6, right - left + 12, bottom - top + 12].join(' ');
+}
+
+function Trace({
+  run,
+  index,
+  paths,
+  viewBox,
+  label,
+}: {
+  run: Run;
+  index: number;
+  paths: boolean;
+  viewBox: string;
+  label: string;
+}) {
+  const sample = run.samples[index];
   return (
-    <svg
-      className="trace"
-      aria-label="Runtime poses and hit trails"
-      viewBox={[x, y - 28, w, h + 28].join(' ')}
-    >
+    <svg className="trace" aria-label={label + ' poses and hit trails'} viewBox={viewBox}>
       {sample.platforms?.map((p) => (
         <line
           key={p.index}
@@ -104,14 +133,20 @@ function Trace({ run, index, paths }: { run: Run; index: number; paths: boolean 
 }
 
 function Result({ run, baseline }: { run: Run; baseline: Run | null }) {
-  const data = metrics(run);
+  const viewBox = useMemo(() => traceBounds(baseline ? [baseline, run] : [run]), [run, baseline]);
+  const data = useMemo(() => metrics(run), [run]);
   const [frame, setFrame] = useState(data.firstHit ?? 1);
   const [paths, setPaths] = useState(true);
   const n = Math.min(frame, run.samples.length);
   const current = run.samples[n - 1];
-  const changes =
-    baseline && baseline.samples.length === run.samples.length ? differences(baseline, run) : null;
-  const failed = assertions(run);
+  const changes = useMemo(
+    () =>
+      baseline && baseline.samples.length === run.samples.length
+        ? differences(baseline, run)
+        : null,
+    [run, baseline]
+  );
+  const failed = useMemo(() => assertions(run), [run]);
   return (
     <>
       <p className="playSummary">
@@ -132,9 +167,15 @@ function Result({ run, baseline }: { run: Run; baseline: Run | null }) {
             .join(' · ')}
         </div>
       )}
+      {baseline && !changes && (
+        <p>
+          Baseline has {baseline.samples.length} frames. Use the same length to count changed
+          frames.
+        </p>
+      )}
       {changes && (
         <p>
-          {changes.length} changed frames{' '}
+          {changes.length} changed {changes.length === 1 ? 'frame' : 'frames'}{' '}
           {changes[0] && (
             <button className="btn" onClick={() => setFrame(changes[0].frame)}>
               First difference · {changes[0].frame}
@@ -159,9 +200,9 @@ function Result({ run, baseline }: { run: Run; baseline: Run | null }) {
         )}
       <div className="traces">
         {baseline && baseline.samples[n - 1] && (
-          <Trace run={baseline} index={n - 1} paths={paths} />
+          <Trace viewBox={viewBox} label="Baseline" run={baseline} index={n - 1} paths={paths} />
         )}
-        <Trace run={run} index={n - 1} paths={paths} />
+        <Trace viewBox={viewBox} label="Current" run={run} index={n - 1} paths={paths} />
       </div>
       <div className="gamePanelActions">
         <button
@@ -266,7 +307,8 @@ export function Playtest({
       speed: 5,
     },
   });
-  const [run, setRun] = useState<Run | null>(null);
+  const [result, setResult] = useState<{ run: Run; saves: number } | null>(null);
+  const run = result?.run;
   const [baseline, setBaseline] = useState<Run | null>(null);
   const [auto, setAuto] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -277,19 +319,21 @@ export function Playtest({
   const { setup } = scenario;
   const change = (patch: Partial<typeof setup>) =>
     setScenario({ ...scenario, setup: { ...setup, ...patch } });
+  const request = { ...scenario, captures: capture.trim() ? capture.split(',').map(Number) : [] };
+  const stale =
+    result &&
+    (dirty ||
+      saves !== result.saves ||
+      JSON.stringify(request) !== JSON.stringify(result.run.scenario));
   const start = async () => {
     if (busy || dirty) return;
     setError('');
     setBusy(true);
     try {
-      const request = {
-        ...scenario,
-        captures: capture.trim() ? capture.split(',').map(Number) : [],
-      };
       validateScenario(request);
-      const result = await window.electronAPI.runScenario(root, request);
-      metrics(result);
-      setRun(result);
+      const next = await window.electronAPI.runScenario(root, request);
+      metrics(next);
+      setResult({ run: next, saves });
     } catch (e) {
       setError((e as Error).message);
       setAuto(false);
@@ -340,7 +384,7 @@ export function Playtest({
               onChange={(e) => setScenario({ ...scenario, stage: e.target.value })}
             />
           </label>
-          {(stage || !body || kindOf(body) !== 'fighter') && (
+          {(stage || !body || kindOf(body) !== 'fighter' || setup.entity !== body.name) && (
             <label>
               Fighter
               <select
@@ -349,7 +393,10 @@ export function Playtest({
                   setScenario({
                     ...scenario,
                     fighter: e.target.value,
-                    setup: stage ? { ...setup, entity: e.target.value } : setup,
+                    setup:
+                      setup.entity === scenario.fighter
+                        ? { ...setup, entity: e.target.value }
+                        : setup,
                   })
                 }
               >
@@ -490,7 +537,11 @@ export function Playtest({
           Repeat on save
         </label>
         {run && (
-          <button className="btn" onClick={() => setBaseline(baseline ? null : run)}>
+          <button
+            className="btn"
+            disabled={busy || (!baseline && !!stale)}
+            onClick={() => setBaseline(baseline ? null : run)}
+          >
             {baseline ? 'Clear baseline' : 'Pin baseline'}
           </button>
         )}
@@ -500,6 +551,11 @@ export function Playtest({
           {error}
         </div>
       )}
+      {stale && (
+        <p role="status" className="gamePanelHint">
+          Showing the last run. Run again to test the current settings and saved files.
+        </p>
+      )}
       {run && <Result run={run} baseline={baseline} />}
       <details>
         <summary>Scenario JSON</summary>
@@ -507,21 +563,22 @@ export function Playtest({
         <div className="gamePanelActions">
           <button
             className="btn"
-            onClick={() =>
-              setJson(
-                JSON.stringify(
-                  { ...scenario, captures: capture ? capture.split(',').map(Number) : [] },
-                  null,
-                  2
-                )
-              )
-            }
+            onClick={() => {
+              try {
+                validateScenario(request);
+                setJson(JSON.stringify(request, null, 2));
+                setError('');
+              } catch (e) {
+                setError((e as Error).message);
+              }
+            }}
           >
             Export setup
           </button>
           {run && (
             <button
               className="btn"
+              disabled={busy || !!stale}
               onClick={() =>
                 setJson(JSON.stringify({ ...run.scenario, expect: metrics(run) }, null, 2))
               }
@@ -539,7 +596,7 @@ export function Playtest({
                 setScenario(next);
                 setCapture((next.captures ?? []).join(','));
                 setAuto(false);
-                setRun(null);
+                setResult(null);
                 setBaseline(null);
                 setError('');
               } catch (e) {

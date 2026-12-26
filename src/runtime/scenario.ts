@@ -161,7 +161,17 @@ export function metrics(run: Run) {
     if (!target) throw new Error('Opponent unavailable at frame ' + (i + 1));
     damage = target.damage - (run.scenario.setup.damage ?? 0);
     if (damage > 0) firstHit ??= i + 1;
-    if (hits.some((h) => entities[h.owner]?.name === run.scenario.setup.entity)) active.push(i + 1);
+    const { fighter, setup } = run.scenario;
+    if (
+      hits.some(({ owner }) => {
+        const actor = entities[owner];
+        return (
+          actor?.name === setup.entity &&
+          (setup.entity === fighter ? actor.player === 0 : actor.player < 0)
+        );
+      })
+    )
+      active.push(i + 1);
     for (const e of entities)
       if (e.player < 0 && e.name !== run.scenario.setup.entity) spawned.add(e.name);
   });

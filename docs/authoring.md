@@ -240,6 +240,11 @@ works while the panel is hidden for the same selection. It resets when you
 change selection. Rebuild the game after TypeScript or native edits. The
 panel reuses prepared game output and builds it when missing.
 
+Pin the baseline before editing. The left and right traces share a camera
+so you can compare position and reach directly. Use equal run lengths to
+count changed frames. After changing a file or test condition, run the test
+again before pinning or recording assertions.
+
 Drag the frame slider to inspect ground-adjusted limbs, active hits, motion
 and the opponent's launch. The first frame follows one simulation step.
 Choose **Start holding the opponent** for a throw, or **Equip** for a prop.
