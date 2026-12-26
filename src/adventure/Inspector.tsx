@@ -89,7 +89,7 @@ export function Inspector({ catalog, schema, data, project, kind, value, set }: 
       case 'stage':
         return [...project.stages.values()].map((s) => s.name);
       case 'encounter':
-        return data.encounters.map((e) => e.id);
+        return data.encounters.filter((e) => e.kind !== 'minigame').map((e) => e.id);
       case 'after':
       case 'requires':
         return kind === 'node'

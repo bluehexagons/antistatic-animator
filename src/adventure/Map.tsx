@@ -54,7 +54,17 @@ export function Placement({
       a.at = p;
     })
   );
-  f.targets?.filter(active).forEach((t, i) => mark('T' + (i + 1), t, gold));
+  const targets = (f.targets ?? []).filter(active);
+  const rounds = [...new Set(targets.map((t) => t.round ?? 1))].sort((a, b) => a - b);
+  const [preview, showRound] = useState(0);
+  const round = rounds.length > 1 && rounds.includes(preview) ? preview : 0;
+  const route = f.goal === 'route';
+  f.targets?.forEach((t, i) => {
+    if (!active(t)) return;
+    const n = t.round ?? 1;
+    const label = (route ? (t.grounded ? 'Pad ' : 'Ring ') : 'T') + (i + 1);
+    mark(rounds.length > 1 ? 'R' + n + ' · ' + label : label, t, gold);
+  });
   f.pickups?.forEach((t) => mark(t.name, t, green));
   mark('Reach', f.beacon, gold);
   mark(f.ally?.name ?? 'Ally', f.ally, blue);
@@ -76,6 +86,11 @@ export function Placement({
   for (const { point: p } of markers) {
     x.push(scaled(p.x, index));
     y.push(scaled(p.y, index));
+  }
+  for (const t of targets) {
+    if (!t.glide || !active(t.glide)) continue;
+    x.push(scaled(t.x, index) + scaled(t.glide.x ?? 0, index));
+    y.push(scaled(t.y, index) + scaled(t.glide.y ?? 0, index));
   }
   const left = Math.min(-220, ...x) - 65,
     top = Math.min(-140, ...y) - 60;
@@ -110,9 +125,14 @@ export function Placement({
       while (f.pickups?.some((a) => a.id === 'item' + id)) id++;
       (f.pickups ??= []).push({ ...point, name: first('item'), id: 'item' + id });
     },
-    Target: () => {
-      (f.targets ??= []).push(point);
+    [route ? 'Ring' : 'Target']: () => {
+      (f.targets ??= []).push({ ...point, ...(round && { round }) });
     },
+    ...(route && {
+      Pad: () => {
+        (f.targets ??= []).push({ ...point, grounded: true, ...(round && { round }) });
+      },
+    }),
     Ally: () => {
       f.ally = { ...point, name: first('npc'), health: 100 };
     },
@@ -143,6 +163,21 @@ export function Placement({
           </button>
         ))}
       </div>
+      {rounds.length > 1 && (
+        <div className="ad-tools">
+          <label>
+            Preview round{' '}
+            <select value={round} onChange={(e) => showRound(Number(e.target.value))}>
+              <option value={0}>All</option>
+              {rounds.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       <svg
         aria-label="Stage placement"
         className="ad-board"
@@ -188,7 +223,10 @@ export function Placement({
           const held = drag?.marker === i;
           const px = held ? drag.x : scaled(p.x, index),
             py = held ? drag.y : scaled(p.y, index);
-          const shot = f.targets?.find((t) => t === p)?.shot;
+          const target = targets.find((t) => t === p);
+          if (target && round && (target.round ?? 1) !== round) return null;
+          const glide = target?.glide;
+          const shot = target?.shot;
           return (
             <g
               key={i}
@@ -204,6 +242,30 @@ export function Placement({
                 {name} · {px}, {py}
                 {shot && ' · ' + shot}
               </title>
+              {glide && active(glide) && (
+                <line
+                  x2={scaled(glide.x ?? 0, index)}
+                  y2={scaled(glide.y ?? 0, index)}
+                  stroke={color}
+                  strokeWidth={2 * unit}
+                  strokeDasharray="5 3"
+                  pointerEvents="none"
+                />
+              )}
+              {target &&
+                (target.grounded ? (
+                  <rect
+                    x={-34}
+                    y={-12}
+                    width={68}
+                    height={12}
+                    rx={6}
+                    stroke={gold}
+                    fillOpacity=".3"
+                  />
+                ) : (
+                  <circle r={18} stroke={color} fillOpacity=".14" />
+                ))}
               {p === f.beacon && <circle r={f.beacon.radius} fillOpacity=".14" stroke={gold} />}
               {p === f.ally && f.repair && (
                 <circle

@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { Placement } from '../adventure/Map';
 import { Numeric } from '../adventure/Numeric';
 import { Studio } from '../adventure/Studio';
 import type { Adventure, Source } from '../adventure/data';
@@ -15,11 +16,18 @@ it('links a new room without taking a different challenge from the standalone li
   const fields = { type: 'object', properties: { id: { type: 'string' } } };
   const source: Source = {
     revision: 'r1',
-    schema: { definitions: { fight: fields, encounter: fields, node: fields } },
+    schema: {
+      definitions: {
+        fight: fields,
+        encounter: fields,
+        node: { ...fields, properties: { ...fields.properties, encounter: { type: 'string' } } },
+      },
+    },
     data: {
-      encounters: ['arena', 'intro'].map((id) => ({
+      encounters: ['arena', 'intro', 'race'].map((id) => ({
         id,
         title: id,
+        kind: id === 'race' ? ('minigame' as const) : ('scenario' as const),
         goal: 'demo',
         stage: 'Room',
         fight: { goal: 'survive', timeLimit: 300, label: 'wait' },
@@ -57,6 +65,10 @@ it('links a new room without taking a different challenge from the standalone li
     expect(host.querySelector<HTMLSelectElement>('[aria-label="Link encounter"]')?.value).toEqual(
       'room'
     );
+    for (const label of ['Link encounter', 'node.encounter']) {
+      const choices = host.querySelector<HTMLSelectElement>('[aria-label="' + label + '"]')!;
+      expect([...choices.options].map((o) => o.value)).not.toContain('race');
+    }
     await type('second');
     await click('New');
     await click('Undo');
@@ -90,7 +102,7 @@ it('links a new room without taking a different challenge from the standalone li
       { id: 'opening', encounter: 'roomTwo' },
       { id: 'second', encounter: 'room', after: ['opening'] },
     ]);
-    expect(source.data.encounters).toHaveLength(2);
+    expect(source.data.encounters).toHaveLength(3);
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -123,6 +135,65 @@ it('keeps an incomplete numeric edit out of history and restores the value on bl
     expect(input.value).toBe('-27.5');
     await type('-3.75');
     expect(change).toHaveBeenCalledWith(-3.75);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('isolates the active round and places a pad in that group without editing hidden rings', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const entry: Adventure['encounters'][number] = {
+    id: 'race',
+    kind: 'minigame',
+    title: 'race-title',
+    goal: 'race-goal',
+    stage: 'Course',
+    fight: {
+      goal: 'route',
+      label: 'touch',
+      targets: [
+        { x: 0, y: -50 },
+        { x: 70, y: 0, round: 2, enabled: { scale: [0, 0, 1] } },
+        { x: 100, y: -40, round: 3, glide: { x: 100, ticks: 180 } },
+      ],
+    },
+  };
+  const set = vi.fn();
+  try {
+    await act(async () =>
+      root.render(
+        <Placement
+          entry={entry}
+          index={1}
+          set={set}
+          project={{ pairs: [], stages: new Map(), problems: [] }}
+        />
+      )
+    );
+    const svg = host.querySelector('svg')!;
+    const select = host.querySelector('select')!;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['All', '1', '3']);
+    const before = svg.getAttribute('viewBox');
+    await act(async () => {
+      select.value = '3';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(svg.getAttribute('viewBox')).toBe(before);
+    expect(svg.textContent).toContain('R3 · Ring 3');
+    expect(svg.textContent).not.toContain('Ring 1');
+    expect(svg.querySelector('line')?.getAttribute('x2')).toBe('100');
+    await act(async () =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent === '+ Pad')!.click()
+    );
+    expect(set.mock.calls[0][0].fight.targets).toEqual([
+      ...entry.fight.targets!,
+      expect.objectContaining({ grounded: true, round: 3 }),
+    ]);
+    expect(entry.fight.targets).toHaveLength(3);
   } finally {
     await act(async () => root.unmount());
     host.remove();

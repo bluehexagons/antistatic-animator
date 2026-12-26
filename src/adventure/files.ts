@@ -128,12 +128,20 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
     }
     abilities(v.abilities, [v.base]);
   }
-  for (const { id, stage, fight: f } of d.encounters) {
+  for (const { id, kind, stage, fight: f } of d.encounters) {
     const fail = (why: string) => {
       throw Error(id + ' · ' + why);
     };
     if (![...project.stages.values()].some((s) => s.name === stage)) fail('Unknown stage ' + stage);
-    for (const target of f.targets ?? []) if (target.shot) entity(target.shot, 'projectile');
+    if (kind === 'minigame' && nodes.some((n) => n.encounter === id))
+      fail('Mini-games must be standalone');
+    for (const target of f.targets ?? []) {
+      if (target.shot) entity(target.shot, 'projectile');
+      if (f.goal === 'route' && target.shot) fail('Route markers cannot require a shot');
+      if (f.goal !== 'route' && target.grounded) fail('Grounded markers require a route');
+      if (target.round && !['break', 'route'].includes(f.goal))
+        fail('Rounds require break or route');
+    }
     if (f.goal === 'repair') {
       if (!f.ally || !f.repair || !f.timeLimit)
         fail('Specify an ally, repair settings and time limit');
@@ -202,7 +210,8 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
         marked ||= group.some((n) => n.marked);
       }
       if (f.goal === 'defeat' && !marked) fail('Mark an enemy for each difficulty and party size');
-      if (f.goal === 'break' && !f.targets?.some(active)) fail('Place targets');
+      if ((f.goal === 'break' || f.goal === 'route') && !f.targets?.some(active))
+        fail('Place targets');
     }
   }
 }

@@ -46,6 +46,25 @@ your ordinary save.
    fix a schema error, edit the reported field in the file or preview a
    corrective CLI patch.
 
+## Make a mini-game
+
+Duplicate **burst**, **gallery**, **pads** or **path** in a checkout with
+mini-game support. Set **Kind** to **minigame** to list it under **Arcade →
+Mini-Games**. Keep it out of the chapter. Choose **Time** for scoring and set
+a time limit in ticks. Solo times are stored separately for each fighter.
+
+- Choose **break** for destructible targets. **route** offers **+ Ring** for
+  contact anywhere on the fighter and **+ Pad** for grounded feet. Drag pads
+  onto collision surfaces. The gold bar shows the landing span.
+- Set **Round** on each target. All markers in a round appear together.
+  Omitted numbers default to 1. The next nonempty group appears when the
+  last marker clears. Give every ring a different number for a race.
+- Use **Preview round** to isolate a group. The map keeps the same scale,
+  shows glide offsets as dashed lines and adds new markers to that group.
+  The number after T, Ring or Pad identifies its position in the full list.
+  Switch difficulty and party size to check for gaps and unreachable jumps.
+  Playtest always starts at the first active round.
+
 ## Build a puzzle or a rematch
 
 Use **Adventure → Encounters** with a game checkout that includes these fields.

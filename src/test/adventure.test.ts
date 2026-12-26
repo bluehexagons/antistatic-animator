@@ -51,7 +51,20 @@ it('checks co-op cells, links and missing goals', () => {
     ],
   };
   expect(() => checkLinks(data, project)).toThrow(/targets/);
-  data.encounters[0].fight.targets![0].enabled = 1;
+  const room = data.encounters[0];
+  const marker = room.fight.targets![0];
+  room.fight.goal = 'route';
+  expect(() => checkLinks(data, project)).toThrow(/targets/);
+  marker.enabled = 1;
+  marker.round = 3;
+  marker.grounded = true;
+  checkLinks(data, project);
+  room.kind = 'minigame';
+  expect(() => checkLinks(data, project)).toThrow(/standalone/);
+  room.kind = 'scenario';
+  room.fight.goal = 'break';
+  expect(() => checkLinks(data, project)).toThrow(/Grounded/);
+  delete marker.grounded;
   checkLinks(data, project);
   for (const [file, order] of [
     ['stages/template.json', -1],

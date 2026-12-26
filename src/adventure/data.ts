@@ -68,7 +68,13 @@ export type Fight = {
   player?: Actor & { variants?: string[] };
   fighters?: (Actor & { character: string; variant?: string; level: Scale; stocks: number })[];
   waves?: Wave[];
-  targets?: (Point & { enabled?: Scale; shot?: string })[];
+  targets?: (Point & {
+    enabled?: Scale;
+    shot?: string;
+    round?: number;
+    grounded?: boolean;
+    glide?: { x?: Scale; y?: Scale; ticks: Scale; enabled?: Scale };
+  })[];
   repair?: { radius: number; ticks: Scale };
   pickups?: (Point & { id: string; name: string })[];
   items?: { names: string[] };
@@ -76,7 +82,14 @@ export type Fight = {
   beacon?: Point & { radius: number };
   phases?: { id: string; damage: number; abilities: string[] }[];
 };
-export type Encounter = { id: string; stage: string; fight: Fight; title: string; goal: string };
+export type Encounter = {
+  id: string;
+  kind?: 'scenario' | 'battle' | 'minigame';
+  stage: string;
+  fight: Fight;
+  title: string;
+  goal: string;
+};
 export type ChapterNode = {
   id: string;
   encounter: string;

@@ -182,7 +182,7 @@ export function Studio({ root, close }: Props) {
       }
     };
     const unassigned = d.encounters.filter(
-      (e) => !d.campaign.nodes.some((n) => n.encounter === e.id)
+      (e) => e.kind !== 'minigame' && !d.campaign.nodes.some((n) => n.encounter === e.id)
     );
     const chosen = unassigned.find((e) => e.id === room);
     const create = (copy: boolean) => {
@@ -338,7 +338,8 @@ export function Studio({ root, close }: Props) {
                 {a.id}
                 <small>
                   {tab === 'encounter'
-                    ? d.encounters[j].fight.goal
+                    ? (d.encounters[j].kind === 'minigame' ? 'Mini-game · ' : '') +
+                      d.encounters[j].fight.goal
                     : tab === 'node'
                       ? d.campaign.nodes[j].encounter
                       : tab === 'variant'
