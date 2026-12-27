@@ -7,7 +7,12 @@ export interface Rehearsal {
   encounter: string;
   players: string[];
   difficulty?: string;
-  steps?: { frames: number; port?: number; input?: Record<string, number> }[];
+  steps?: {
+    controllers?: { port: number; input: Record<string, number> }[];
+    frames: number;
+    port?: number;
+    input?: Record<string, number>;
+  }[];
   capture?: boolean;
   expect?: 'won' | 'lost' | 'active';
 }
@@ -18,6 +23,17 @@ type Progress = {
     total: number;
     won: boolean | null;
     frames?: number;
+    sport?: {
+      mode: string;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      power: number;
+      chain: number;
+      away: number;
+      hits: Record<string, number>;
+    };
     course?: { goal: 'break' | 'route'; split: number; perSlot: Record<number, number> };
   };
 };
@@ -43,16 +59,33 @@ export async function rehearse(
     typeof encounter !== 'string' ||
     !Array.isArray(players) ||
     players.length < 1 ||
-    players.length > 2 ||
+    players.length > 4 ||
     players.some((n) => typeof n !== 'string' || !n) ||
     !['easy', 'normal', 'hard'].includes(difficulty)
   )
-    throw Error('Choose an encounter, difficulty and one or two fighters');
+    throw Error('Choose an encounter, difficulty and one to four fighters');
   if (
     !Array.isArray(steps) ||
     steps.length > 600 ||
     steps.some(
-      (s) => !Number.isInteger(s.frames) || s.frames < 1 || s.frames > 3600 || !players[s.port ?? 0]
+      (s) =>
+        !s ||
+        !Number.isInteger(s.frames) ||
+        s.frames < 1 ||
+        s.frames > 3600 ||
+        (s.controllers !== undefined &&
+          (!Array.isArray(s.controllers) ||
+            !s.controllers.length ||
+            s.input ||
+            s.port !== undefined ||
+            s.controllers.some((c) => !Number.isInteger(c.port) || !players[c.port]))) ||
+        !Number.isInteger(s.port ?? 0) ||
+        !players[s.port ?? 0] ||
+        (s.input !== undefined &&
+          (!s.input ||
+            typeof s.input !== 'object' ||
+            Array.isArray(s.input) ||
+            Object.values(s.input).some((n) => !Number.isFinite(n))))
     ) ||
     steps.reduce((n, s) => n + s.frames, 0) > 216000
   )
@@ -87,14 +120,18 @@ export async function rehearse(
       state(view)?.id !== encounter
     )
       throw Error('Unexpected encounter or player selection');
-    for (const { frames, port = 0, input } of steps) {
+    for (const { frames, port = 0, input, controllers } of steps) {
       if (state(view)?.encounter.won != null) break;
       // Avoid simulating past the results screen on long input scripts.
       for (let left = frames; left > 0 && state(view)?.encounter.won == null; left -= 120) {
         const count = Math.min(120, left);
         view = await request(
-          input ? 'act' : 'step',
-          input ? { frames: count, port, input } : { frames: count }
+          controllers ? 'act-many' : input ? 'act' : 'step',
+          controllers
+            ? { controllers, frames: count }
+            : input
+              ? { frames: count, port, input }
+              : { frames: count }
         );
       }
     }

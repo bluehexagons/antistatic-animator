@@ -64,6 +64,15 @@ export type Fight = {
   goal: string;
   label: string;
   timeLimit?: Scale;
+  sport?: {
+    mode: 'launch' | 'volley' | 'rally' | 'bank' | 'juggle' | 'egg';
+    target: Scale;
+    charge?: number;
+    travel?: number;
+    maxHits?: number;
+  };
+  dropStart?: boolean;
+  relay?: boolean;
   entrances?: Point[];
   player?: Actor & { variants?: string[] };
   fighters?: (Actor & { character: string; variant?: string; level: Scale; stocks: number })[];
@@ -73,6 +82,8 @@ export type Fight = {
     shot?: string;
     round?: number;
     grounded?: boolean;
+    fade?: number;
+    fighter?: string;
     glide?: { x?: Scale; y?: Scale; ticks: Scale; enabled?: Scale };
   })[];
   repair?: { radius: number; ticks: Scale };
@@ -85,7 +96,9 @@ export type Fight = {
 export type Encounter = {
   id: string;
   kind?: 'scenario' | 'battle' | 'minigame';
-  score?: 'damage' | 'time';
+  score?: 'damage' | 'time' | 'points' | 'distance';
+  medals?: number[];
+  fighterMedals?: Record<string, number[]>;
   stage: string;
   fight: Fight;
   title: string;

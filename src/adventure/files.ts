@@ -128,14 +128,40 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
     }
     abilities(v.abilities, [v.base]);
   }
-  for (const { id, kind, stage, fight: f } of d.encounters) {
+  for (const { id, kind, stage, fight: f, score, medals, fighterMedals } of d.encounters) {
     const fail = (why: string) => {
       throw Error(id + ' · ' + why);
     };
     if (![...project.stages.values()].some((s) => s.name === stage)) fail('Unknown stage ' + stage);
     if (kind === 'minigame' && nodes.some((n) => n.encounter === id))
       fail('Mini-games must be standalone');
+    const high = score === 'distance' || score === 'points';
+    for (const name of Object.keys(fighterMedals ?? {})) entity(name, 'fighter');
+    for (const limits of [medals, ...Object.values(fighterMedals ?? {})])
+      if (limits?.some((v, i) => i > 0 && (high ? v <= limits[i - 1] : v >= limits[i - 1])))
+        fail('Medal thresholds must get harder');
+    if (f.dropStart && !f.entrances?.length) fail('Drop start needs entrances');
+    if (f.relay && f.goal !== 'route') fail('Relay requires a route');
+    if ((f.goal === 'sport') !== Boolean(f.sport) || (high && !f.sport))
+      fail('Specify sport rules and goal together');
+    if (f.sport) {
+      const { mode, charge, travel, maxHits } = f.sport;
+      if (
+        !f.timeLimit ||
+        kind !== 'minigame' ||
+        f.fighters?.length ||
+        f.waves?.length ||
+        f.targets?.length
+      )
+        fail('Sports require a timed mini-game without other actors');
+      if (score !== (mode === 'volley' ? 'time' : mode === 'launch' ? 'distance' : 'points'))
+        fail('Wrong sport score');
+      if (mode === 'launch' ? !charge : Boolean(charge || travel || maxHits))
+        fail('Check launch charge and flight time');
+    }
     for (const target of f.targets ?? []) {
+      if (target.fighter) entity(target.fighter, 'fighter');
+      if (target.fade && f.goal !== 'route') fail('Fading requires a route');
       if (target.shot) entity(target.shot, 'projectile');
       if (f.goal === 'route' && target.shot) fail('Route markers cannot require a shot');
       if (f.goal !== 'route' && target.grounded) fail('Grounded markers require a route');
@@ -194,6 +220,15 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
       let marked = f.fighters?.some((a) => active(a) && a.marked);
       if (f.repair && f.timeLimit && scaled(f.repair.ticks, i) > scaled(f.timeLimit, i))
         fail('Repair takes longer than the time limit');
+      if (f.sport?.charge && f.timeLimit && f.sport.charge + 80 > scaled(f.timeLimit, i))
+        fail('Check launch charge and flight time');
+      if (
+        f.targets?.some((t) => t.fighter) &&
+        roster.some(
+          (name) => !f.targets?.some((t) => active(t) && (!t.fighter || t.fighter === name))
+        )
+      )
+        fail('Missing fighter route');
       const waves = (f.waves ?? []).filter(active);
       for (const [j, w] of waves.entries()) {
         const group = w.npcs.filter(active);

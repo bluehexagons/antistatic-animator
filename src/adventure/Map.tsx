@@ -1,3 +1,4 @@
+import { courseHints } from './course';
 import { Numeric } from './Numeric';
 import { useRef, useState } from 'react';
 import { kindOf, type Project } from '../animator/project';
@@ -19,11 +20,13 @@ const gold = '#f8cf62',
   green = '#86db9a';
 export function Placement({
   entry,
+  fighter,
   index,
   project,
   set,
 }: {
   entry: Encounter;
+  fighter?: string;
   index: number;
   project: Project;
   set: (next: Encounter) => void;
@@ -54,13 +57,15 @@ export function Placement({
       a.at = p;
     })
   );
-  const targets = (f.targets ?? []).filter(active);
+  const targets = (f.targets ?? []).filter(
+    (t) => active(t) && (!t.fighter || !fighter || fighter === t.fighter)
+  );
   const rounds = [...new Set(targets.map((t) => t.round ?? 1))].sort((a, b) => a - b);
   const [preview, showRound] = useState(0);
   const round = rounds.length > 1 && rounds.includes(preview) ? preview : 0;
   const route = f.goal === 'route';
   f.targets?.forEach((t, i) => {
-    if (!active(t)) return;
+    if (!targets.includes(t)) return;
     const n = t.round ?? 1;
     const label = (route ? (t.grounded ? 'Pad ' : 'Ring ') : 'T') + (i + 1);
     mark(rounds.length > 1 ? 'R' + n + ' · ' + label : label, t, gold);
@@ -81,6 +86,7 @@ export function Placement({
     .flatMap((c) =>
       c ? [{ a: stagePointToWorld(stage!, c.from), b: stagePointToWorld(stage!, c.to) }] : []
     );
+  const hints = courseHints(f, index, ground, fighter);
   const x = ground.flatMap((g) => [g.a[0], g.b[0]]),
     y = ground.flatMap((g) => [g.a[1], g.b[1]]);
   for (const { point: p } of markers) {
@@ -163,6 +169,13 @@ export function Placement({
           </button>
         ))}
       </div>
+      {hints.length > 0 && (
+        <ul className="ad-hints">
+          {hints.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      )}
       {rounds.length > 1 && (
         <div className="ad-tools">
           <label>

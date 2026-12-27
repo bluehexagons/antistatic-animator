@@ -3,6 +3,8 @@ import { readProject, kindOf } from '../animator/project';
 import { library } from '../storage/library';
 import { Numeric } from './Numeric';
 import { playable, reservedEncounterIds, safeId } from './data';
+import { Medals } from './Medals';
+import { Recorder, type Steps } from './Recorder';
 import { Inspector } from './Inspector';
 import { Placement, Routes } from './Map';
 import { Costume } from './Costume';
@@ -35,6 +37,8 @@ export function Studio({ root, close }: Props) {
   const [tab, mode] = useState<Tab>('encounter');
   const [index, focus] = useState(0);
   const [id, name] = useState('');
+  const [template, baseRoom] = useState('');
+  const [routes, saveRoute] = useState<Record<string, Steps>>({});
   const [difficulty, level] = useState(1);
   const [lead, choose] = useState('');
   const [partner, join] = useState('');
@@ -122,6 +126,7 @@ export function Studio({ root, close }: Props) {
       node?.encounter ??
       matches.find((e) => e.id === selectedTest)?.id ??
       matches[0]?.id;
+    const steps = target ? (routes[target] ?? []) : [];
     const clearResult = () => {
       if (result) message(dirty ? 'Unsaved changes' : 'Ready to playtest');
       show(undefined);
@@ -221,8 +226,12 @@ export function Studio({ root, close }: Props) {
         });
       }
       if (tab === 'encounter') {
-        const e = structuredClone(entry ?? d.encounters[0]);
-        if (!copy) {
+        const source =
+          !copy && d.encounters.find((c) => c.kind === 'minigame' && c.id === template);
+        const e = structuredClone(source || entry || d.encounters[0]);
+        if (!copy && !source) {
+          delete e.medals;
+          delete e.fighterMedals;
           const template = d.encounters.find((c) => c.fight.goal === 'survive') ?? e;
           e.kind = 'scenario';
           e.score = 'damage';
@@ -261,12 +270,14 @@ export function Studio({ root, close }: Props) {
             players: partner ? [player, partner] : [player],
             difficulty: ['easy', 'normal', 'hard'][difficulty],
             capture: true,
-            steps: [
-              {
-                frames,
-                ...(input === 'idle' ? {} : { input: { hmove: input === 'left' ? -1 : 1 } }),
-              },
-            ],
+            steps: steps.length
+              ? steps
+              : [
+                  {
+                    frames,
+                    ...(input === 'idle' ? {} : { input: { hmove: input === 'left' ? -1 : 1 } }),
+                  },
+                ],
           });
           show(outcome);
           document.querySelector('.ad-studio section')?.scrollTo(0, 0);
@@ -375,6 +386,25 @@ export function Studio({ root, close }: Props) {
                 </label>
               )}
 
+              {tab === 'encounter' && (
+                <label>
+                  New encounter template
+                  <select
+                    aria-label="New encounter template"
+                    value={template}
+                    onChange={(e) => baseRoom(e.target.value)}
+                  >
+                    <option value="">Survival</option>
+                    {d.encounters
+                      .filter((c) => c.kind === 'minigame')
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.id} · {c.fight.sport?.mode ?? c.fight.goal}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
               <input
                 placeholder="New ID"
                 aria-label="New ID"
@@ -421,9 +451,44 @@ export function Studio({ root, close }: Props) {
             {entry && (
               <Placement
                 entry={entry}
+                fighter={player}
                 index={difficulty + (partner ? 3 : 0)}
                 project={project}
                 set={edit}
+              />
+            )}
+            {entry && target && (
+              <Recorder
+                key={target}
+                run={{
+                  encounter: target,
+                  players: partner ? [player, partner] : [player],
+                  difficulty: ['easy', 'normal', 'hard'][difficulty],
+                }}
+                steps={steps}
+                set={(steps) => {
+                  saveRoute((current) => ({ ...current, [target]: steps }));
+                  clearResult();
+                }}
+                load={(data) => {
+                  const levelIndex = ['easy', 'normal', 'hard'].indexOf(
+                    data.difficulty ?? 'normal'
+                  );
+                  if (
+                    levelIndex < 0 ||
+                    !Array.isArray(data.players) ||
+                    data.players.length < 1 ||
+                    data.players.length > 2 ||
+                    data.players.some((name) => !fighters.includes(name))
+                  )
+                    throw Error('Choose a solo or two-player route with available fighters.');
+                  level(levelIndex);
+                  choose(data.players[0]);
+                  join(data.players[1] ?? '');
+                  saveRoute((current) => ({ ...current, [target]: data.steps! }));
+                  clearResult();
+                }}
+                error={message}
               />
             )}
             {variant && <Costume v={variant} project={project} set={edit} />}
@@ -521,6 +586,14 @@ export function Studio({ root, close }: Props) {
                   </>
                 )}
               </div>
+            )}
+            {entry && src.schema.definitions.medals && entry.kind === 'minigame' && (
+              <Medals
+                entry={entry}
+                fighter={player}
+                index={difficulty + (partner ? 3 : 0)}
+                set={edit}
+              />
             )}
             {value && (
               <Inspector

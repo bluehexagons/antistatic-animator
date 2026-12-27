@@ -103,6 +103,7 @@ export function Inspector({ catalog, schema, data, project, kind, value, set }: 
         return entities('projectile');
       case 'character':
         return [...entities('fighter'), 'Mirror'];
+      case 'fighter':
       case 'base':
         return entities('fighter');
       case 'abilities':
@@ -305,10 +306,15 @@ export function Inspector({ catalog, schema, data, project, kind, value, set }: 
           </>
         );
       }
-      const optional = Object.keys(x.properties ?? {}).filter((k) => !Object.hasOwn(row, k));
+      const dedicated = (k: string) =>
+        kind === 'encounter' && (k === 'medals' || k === 'fighterMedals');
+      const optional = Object.keys(x.properties ?? {}).filter(
+        (k) => !dedicated(k) && !Object.hasOwn(row, k)
+      );
       return (
         <>
           {Object.entries(x.properties ?? {}).map(([k, sub]) => {
+            if (dedicated(k)) return null;
             if (
               !Object.hasOwn(row, k) ||
               sub.const !== undefined ||

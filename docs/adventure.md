@@ -87,6 +87,31 @@ Start with a duplicate, then try each difficulty and party size before saving.
   each life. The countdown for **After** still starts with the encounter
   or the granting phase.
 
+## Build and test a mini-game
+
+In **Encounters**, select a **New encounter template** from the open game,
+enter a unique ID and choose **New**. Change the title, help and label keys
+before shipping. Templates copy all difficulty cells. The placement board
+shows the chosen lead fighter's markers. Check its warnings for overlapping
+starts, shooting lanes through collision, unsupported pads and distant
+markers. These are geometric hints. Rehearse the course to verify reach.
+
+Under **Medal goals**, choose the default or the selected solo fighter.
+The four percentages decrease for time limits and increase for target points
+or distance. Switch difficulty to check the resulting seconds, points or
+meters. For a launch, leave 80 ticks of flight time after charging. Use the
+game's [event guide](https://github.com/bluehexagons/antistatic/blob/main/docs/engine/challenges.md#mini-games)
+for scoring rules and examples.
+
+Open **Controller route** and press **Record**. Use WASD for movement,
+J to attack, K to jump, L for special and I to shield. The editor records
+P1 input at 60 Hz from the moment recording begins. Stop within one minute,
+then use **Playtest** to run the sequence from the start signal. **Save
+route** exports a rehearsal JSON file. Load it on the matching encounter
+to restore the players, difficulty and inputs. Clear the route to return to
+the single input. The desktop accepts solo and pair files. Use the CLI for
+larger parties.
+
 ## Customize fighters
 
 In **Variants**, choose a base, then add just the overrides you need.
@@ -170,7 +195,7 @@ For example, this patch checks a checkpoint before tuning its time limit.
 
 The separate `play` CLI executes the game. The following check fails if the
 fighter misses the objective. For repeated tests on a prepared checkout, add
-`--no-compile`. Use one or two fighters, `easy`, `normal` or `hard`, and up to
+`--no-compile`. Use one to four fighters, `easy`, `normal` or `hard`, and up to
 600 input steps. Each step takes 1–3600 frames, optionally a zero-based
 controller port and an agent-play input object. The total limit is 216000
 frames. A completed objective stops subsequent steps.
@@ -183,6 +208,40 @@ npm run --silent play -- encounter - --game ../antistatic <<'JSON'
   "difficulty": "normal",
   "steps": [{ "frames": 160, "input": { "hmove": 1 } }],
   "expect": "won"
+}
+JSON
+```
+
+For simultaneous inputs use a step with `frames` and `controllers`, for
+example `[{"port":0,"input":{"attack":1}},{"port":1,"input":{"jump":1}}]`.
+Use this in place of the single port and input. For sports, inspect
+`progress.encounter.sport` for ball velocity, position, power, chain,
+right-side score and hit totals.
+
+Run a solo rehearsal across the selected checkout's roster with
+`npm run --silent play -- matrix route.json --out NEW_DIRECTORY`.
+Supply optional `fighters` to select a subset, `routes` to replace steps
+by fighter name and `offsets` to vary the opening wait. Results include
+clear counts, per-attempt progress and the min, max, mean and population
+variance of successful finish times in ticks. The command exits nonzero
+on a missed expectation. The default expectation is a win. Each evidence
+folder includes a replayable route and transcript. For example, try a
+short volley of Blaster shots with three opening timings.
+
+```sh
+npm run --silent play -- matrix - --game ../antistatic <<'JSON'
+{
+  "encounter": "crossfire", "players": ["Silicon"],
+  "fighters": ["Silicon", "Iron"], "offsets": [-2, 0, 2],
+  "steps": [
+    {"frames": 36},
+    {"frames": 5, "input": {"attack": 1}}, {"frames": 16},
+    {"frames": 5, "input": {"attack": 1}}, {"frames": 16},
+    {"frames": 5, "input": {"attack": 1}}, {"frames": 16},
+    {"frames": 5, "input": {"attack": 1}}, {"frames": 16},
+    {"frames": 5, "input": {"attack": 1}}, {"frames": 16},
+    {"frames": 5, "input": {"attack": 1}}, {"frames": 120}
+  ]
 }
 JSON
 ```

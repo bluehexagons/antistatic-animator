@@ -26,6 +26,7 @@ try {
         ok: true,
         commands: [
           'encounter FILE [--out NEW_DIRECTORY]',
+          'matrix FILE [--out NEW_DIRECTORY]',
           'scenario FILE',
           'assert FILE',
           'capture FILE --out NEW_DIRECTORY',
@@ -37,17 +38,18 @@ try {
     );
   } else {
     if (
-      !['encounter', 'scenario', 'assert', 'capture', 'compare'].includes(command) ||
+      !['matrix', 'encounter', 'scenario', 'assert', 'capture', 'compare'].includes(command) ||
       !file ||
       extra ||
       (command === 'compare') !== !!values.against ||
-      (!['compare', 'encounter'].includes(command) && (command === 'capture') !== !!values.out)
+      (!['compare', 'encounter', 'matrix'].includes(command) &&
+        (command === 'capture') !== !!values.out)
     )
       throw new Error('Invalid arguments. See play help');
     const scenario = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8'));
     if (command === 'assert' && !Object.keys(scenario.expect ?? {}).length)
       throw new Error('Provide at least one expectation');
-    if (command !== 'encounter' && values.out && !scenario.captures?.length)
+    if (!['encounter', 'matrix'].includes(command) && values.out && !scenario.captures?.length)
       scenario.captures = [...new Set([1, Math.ceil(scenario.frames / 2), scenario.frames])];
     vite = await createServer({
       root,
@@ -56,7 +58,17 @@ try {
       optimizeDeps: { noDiscovery: true },
       server: { middlewareMode: true, hmr: false, watch: null },
     });
-    if (command === 'encounter') {
+    if (command === 'matrix') {
+      const { matrix } = await vite.ssrLoadModule('/src/adventure/matrix.ts');
+      const report = await matrix(
+        resolve(values.game ?? '../antistatic'),
+        scenario,
+        !values['no-compile'],
+        values.out ? resolve(values.out) : undefined
+      );
+      console.log(JSON.stringify(report));
+      if (!report.ok) process.exitCode = 1;
+    } else if (command === 'encounter') {
       const { rehearse } = await vite.ssrLoadModule('/src/adventure/play.ts');
       const report = await rehearse(
         resolve(values.game ?? '../antistatic'),

@@ -351,3 +351,33 @@
   margin-bottom: 7px;
   color: var(--fg-mute);
 }
+.ad-goals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ad-goals label {
+  display: grid;
+  gap: 4px;
+}
+.ad-goals input {
+  min-width: 0;
+  width: 100%;
+}
+.ad-recorder,
+.ad-medals {
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 10px;
+  margin: 8px 0;
+}
+.ad-recorder summary,
+.ad-medals summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.ad-studio .ad-hints {
+  border-left: 3px solid #ff9258;
+  padding: 6px 12px;
+  list-style: none;
+}
