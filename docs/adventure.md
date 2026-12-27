@@ -99,7 +99,10 @@ markers. These are geometric hints. Rehearse the course to verify reach.
 Under **Medal goals**, choose the default or the selected solo fighter.
 The four percentages decrease for time limits and increase for target points
 or distance. Switch difficulty to check the resulting seconds, points or
-meters. For a launch, leave 80 ticks of flight time after charging. Use the
+meters. A rounding tie moves the next goal one tick, point or meter harder.
+For a launch, allow 14 ticks between hits and leave at least 80 ticks after
+charging. The editor checks both the target and the highest medal against
+the maximum flight distance. Use the
 game's [event guide](https://github.com/bluehexagons/antistatic/blob/main/docs/engine/challenges.md#mini-games)
 for scoring rules and examples.
 
@@ -108,9 +111,10 @@ J to attack, K to jump, L for special and I to shield. The editor records
 P1 input at 60 Hz from the moment recording begins. Stop within one minute,
 then use **Playtest** to run the sequence from the start signal. **Save
 route** exports a rehearsal JSON file. Load it on the matching encounter
-to restore the players, difficulty and inputs. Clear the route to return to
-the single input. The desktop accepts solo and pair files. Use the CLI for
-larger parties.
+to restore the players, difficulty and inputs. Check the route frame count
+next to **Playtest**. Changing to a different tab restores the single input
+for that tab. **Clear** removes the selected encounter's route. The desktop
+accepts solo and pair files. Use the CLI for larger parties.
 
 ## Customize fighters
 
@@ -214,14 +218,19 @@ JSON
 
 For simultaneous inputs use a step with `frames` and `controllers`, for
 example `[{"port":0,"input":{"attack":1}},{"port":1,"input":{"jump":1}}]`.
-Use this in place of the single port and input. For sports, inspect
+Use this in place of the single port and input. Give each participant a
+different zero-based port. Use booleans or numbers from 0 to 1 for buttons
+and numbers from −1 to 1 for axes. The editor and CLI report the first invalid step before
+launching a worker. For sports, inspect
 `progress.encounter.sport` for ball velocity, position, power, chain,
 right-side score and hit totals.
 
 Run a solo rehearsal across the selected checkout's roster with
 `npm run --silent play -- matrix route.json --out NEW_DIRECTORY`.
 Supply optional `fighters` to select a subset, `routes` to replace steps
-by fighter name and `offsets` to vary the opening wait. Results include
+by fighter name and `offsets` to vary the opening wait. The wait consists
+of consecutive initial steps without `input` or `controllers`. A negative
+offset can remove that wait and cannot shorten an action. Results include
 clear counts, per-attempt progress and the min, max, mean and population
 variance of successful finish times in ticks. The command exits nonzero
 on a missed expectation. The default expectation is a win. Each evidence
@@ -251,7 +260,8 @@ For mini-games with `break` or `route` goals, compare runs using
 shows this same clock. The top-level `frame` includes the countdown.
 Under `progress.encounter.course`, `split` is the elapsed time when the
 current round opened, or zero in the first round. `perSlot` gives each
-original controller ID's target or marker count. Older games may omit
+original controller ID's target or marker count. A relay also reports
+`runner`, the one-based player number on the HUD. Older games may omit
 these fields.
 
 Expect `won`, `lost` or `active`. Set `capture` to true for a PNG data URL in

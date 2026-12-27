@@ -2,11 +2,30 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Medals } from '../adventure/Medals';
 import { Placement } from '../adventure/Map';
 import { Numeric } from '../adventure/Numeric';
 import { Studio } from '../adventure/Studio';
 import type { Adventure, Source } from '../adventure/data';
 import { library } from '../storage/library';
+
+it('previews the same truncated hundredths as the game', () => {
+  const entry = {
+    id: 'race',
+    title: 'Race',
+    goal: 'Run',
+    stage: 'Floor',
+    score: 'time' as const,
+    medals: [100, 70, 46, 28],
+    fight: { goal: 'route', label: 'Run', timeLimit: 1080 },
+  };
+  const markup = renderToStaticMarkup(
+    <Medals entry={entry} fighter="Rig" index={0} set={() => {}} />
+  );
+  expect(markup).toContain('8.26 s');
+  expect(markup).toContain('5.03 s');
+});
 
 it('links a new room without taking a different challenge from the standalone list', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -54,7 +73,7 @@ it('links a new room without taking a different challenge from the standalone li
     data,
     revision: 'r2',
   }));
-  const rehearse = async () => ({
+  const rehearse = vi.fn(async () => ({
     frame: 432,
     outcome: 'won',
     progress: {
@@ -68,7 +87,7 @@ it('links a new room without taking a different challenge from the standalone li
       },
     },
     image: 'data:image/png;base64,',
-  });
+  }));
   vi.stubGlobal('electronAPI', { openAdventure: async () => source, saveAdventure, rehearse });
   const click = async (text: string) =>
     act(async () =>
@@ -127,7 +146,37 @@ it('links a new room without taking a different challenge from the standalone li
     ]);
     await click('Encounters');
     await pick(2);
+    const playtest = () =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Playtest race')!;
+    const upload = async (steps: object[]) => {
+      const el = host.querySelector<HTMLInputElement>('input[aria-label="Load route"]')!;
+      const data = JSON.stringify({ encounter: 'race', players: ['Rig'], steps });
+      Object.defineProperty(el, 'files', {
+        value: [{ size: data.length, text: async () => data }],
+        configurable: true,
+      });
+      await act(async () => {
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+    await click('Record');
+    expect(playtest().disabled).toBe(true);
+    await act(async () => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    expect(playtest().disabled).toBe(false);
+    const steps = [{ frames: 10, input: { jump: 1 } }];
+    await upload(steps);
+    expect(host.textContent).toContain('10 route frames');
+    await upload([{ frames: 12, controllers: [{ port: 1, input: { attack: 1 } }] }]);
+    expect(host.querySelector('output')?.textContent).toMatch(/port/);
+    expect(host.textContent).toContain('10 route frames');
+    await type('newRace', 'encounter.id');
+    expect(host.textContent).toContain('10 route frames');
+    await click('Undo');
+    expect(host.textContent).toContain('10 route frames');
     await click('Playtest race');
+    expect(rehearse).toHaveBeenCalledWith('/test', expect.objectContaining({ steps }));
     expect(host.querySelector('output')?.textContent).toBe(
       'race · won · 312 ticks · last split 277'
     );

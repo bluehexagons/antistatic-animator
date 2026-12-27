@@ -7,6 +7,7 @@ import { writeFileAtomic } from '../storage/atomic-write';
 import { workspace } from '../storage/workspace';
 import { catalog, regular } from './catalog';
 import {
+  medalGoals,
   playable,
   reachable,
   scaled,
@@ -137,7 +138,8 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
       fail('Mini-games must be standalone');
     const high = score === 'distance' || score === 'points';
     for (const name of Object.keys(fighterMedals ?? {})) entity(name, 'fighter');
-    for (const limits of [medals, ...Object.values(fighterMedals ?? {})])
+    const overrides = Object.values(fighterMedals ?? {});
+    for (const limits of [medals, ...overrides])
       if (limits?.some((v, i) => i > 0 && (high ? v <= limits[i - 1] : v >= limits[i - 1])))
         fail('Medal thresholds must get harder');
     if (f.dropStart && !f.entrances?.length) fail('Drop start needs entrances');
@@ -156,6 +158,7 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
         fail('Sports require a timed mini-game without other actors');
       if (score !== (mode === 'volley' ? 'time' : mode === 'launch' ? 'distance' : 'points'))
         fail('Wrong sport score');
+      if (charge && maxHits && (maxHits - 1) * 14 >= charge) fail('Impossible launch hit count');
       if (mode === 'launch' ? !charge : Boolean(charge || travel || maxHits))
         fail('Check launch charge and flight time');
     }
@@ -220,6 +223,21 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
       let marked = f.fighters?.some((a) => active(a) && a.marked);
       if (f.repair && f.timeLimit && scaled(f.repair.ticks, i) > scaled(f.timeLimit, i))
         fail('Repair takes longer than the time limit');
+      // At full speed the core travels 36 units/tick for 76 ticks, plus any starting offset.
+      const launchLimit = Math.round((36 * 76 + (f.sport?.travel ?? 0)) / 10);
+      if (f.sport?.mode === 'launch' && scaled(f.sport.target, i) > launchLimit)
+        fail('Impossible launch distance');
+      for (const limits of i < 3 ? [medals, ...overrides] : [medals]) {
+        if (!limits) continue;
+        const source = high ? f.sport?.target : f.timeLimit;
+        if (!source || score === 'damage' || kind !== 'minigame')
+          fail('Medals require a timed or scored mini-game');
+        const basis = scaled(source!, i);
+        const goals = medalGoals(limits, basis, high);
+        if (high ? goals[0] < basis : goals[0] > basis || goals[3] < 1)
+          fail('Medal outside the scoring range');
+        if (score === 'distance' && goals[3] > launchLimit) fail('Impossible launch distance');
+      }
       if (f.sport?.charge && f.timeLimit && f.sport.charge + 80 > scaled(f.timeLimit, i))
         fail('Check launch charge and flight time');
       if (

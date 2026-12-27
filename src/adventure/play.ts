@@ -3,19 +3,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { AntistaticProcessManager } from '../runtime/antistatic';
 import type { AgentPlayObservation } from '../runtime/antistatic-types';
-export interface Rehearsal {
-  encounter: string;
-  players: string[];
-  difficulty?: string;
-  steps?: {
-    controllers?: { port: number; input: Record<string, number> }[];
-    frames: number;
-    port?: number;
-    input?: Record<string, number>;
-  }[];
-  capture?: boolean;
-  expect?: 'won' | 'lost' | 'active';
-}
+import { validateRehearsal, type Rehearsal } from './route';
+export type { Rehearsal } from './route';
 type Progress = {
   id: string;
   encounter: {
@@ -34,7 +23,12 @@ type Progress = {
       away: number;
       hits: Record<string, number>;
     };
-    course?: { goal: 'break' | 'route'; split: number; perSlot: Record<number, number> };
+    course?: {
+      goal: 'break' | 'route';
+      split: number;
+      runner?: number;
+      perSlot: Record<number, number>;
+    };
   };
 };
 export interface Outcome {
@@ -53,43 +47,8 @@ export async function rehearse(
   compile = true,
   output?: string
 ): Promise<Outcome> {
+  validateRehearsal(run);
   const { encounter, players, difficulty = 'normal', steps = [], capture, expect } = run;
-  if (
-    !encounter ||
-    typeof encounter !== 'string' ||
-    !Array.isArray(players) ||
-    players.length < 1 ||
-    players.length > 4 ||
-    players.some((n) => typeof n !== 'string' || !n) ||
-    !['easy', 'normal', 'hard'].includes(difficulty)
-  )
-    throw Error('Choose an encounter, difficulty and one to four fighters');
-  if (
-    !Array.isArray(steps) ||
-    steps.length > 600 ||
-    steps.some(
-      (s) =>
-        !s ||
-        !Number.isInteger(s.frames) ||
-        s.frames < 1 ||
-        s.frames > 3600 ||
-        (s.controllers !== undefined &&
-          (!Array.isArray(s.controllers) ||
-            !s.controllers.length ||
-            s.input ||
-            s.port !== undefined ||
-            s.controllers.some((c) => !Number.isInteger(c.port) || !players[c.port]))) ||
-        !Number.isInteger(s.port ?? 0) ||
-        !players[s.port ?? 0] ||
-        (s.input !== undefined &&
-          (!s.input ||
-            typeof s.input !== 'object' ||
-            Array.isArray(s.input) ||
-            Object.values(s.input).some((n) => !Number.isFinite(n))))
-    ) ||
-    steps.reduce((n, s) => n + s.frames, 0) > 216000
-  )
-    throw Error('Invalid rehearsal steps');
   if (output) mkdirSync(output, { mode: 0o700 });
   const directory = output || mkdtempSync(join(tmpdir(), 'animator-challenge-'));
   const request = async (command: string, fields: Record<string, unknown> = {}) => {

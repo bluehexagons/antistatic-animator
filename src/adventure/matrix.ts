@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { catalog } from './catalog';
-import { rehearse, type Rehearsal } from './play';
+import { rehearse } from './play';
+import { validateRehearsal, type Rehearsal } from './route';
 
 type Plan = Rehearsal & {
   fighters?: string[];
@@ -12,15 +13,17 @@ type Plan = Rehearsal & {
 // Vary the wait before the first input, keeping the route itself intact.
 export function shifted(steps: NonNullable<Rehearsal['steps']>, offset: number) {
   if (!offset) return steps;
-  const initial = steps[0]?.input ? 0 : (steps[0]?.frames ?? 0);
-  if (initial + offset < 0) throw Error('Negative timing offset exceeds the opening wait');
-  const rest = initial ? steps.slice(1) : steps;
-  const wait = initial + offset;
-  return [
-    ...(wait > 3600 ? [{ frames: 3600 }] : []),
-    ...(wait ? [{ frames: wait > 3600 ? wait - 3600 : wait }] : []),
-    ...rest,
-  ];
+  let wait = offset,
+    opening = 0;
+  for (const step of steps) {
+    if (step.input !== undefined || step.controllers !== undefined) break;
+    wait += step.frames;
+    opening++;
+  }
+  if (wait < 0) throw Error('Negative timing offset exceeds the opening wait');
+  const prefix = [];
+  for (; wait > 0; wait -= 3600) prefix.push({ frames: Math.min(3600, wait) });
+  return [...prefix, ...steps.slice(opening)];
 }
 
 export async function matrix(
@@ -48,21 +51,37 @@ export async function matrix(
     new Set(offsets).size !== offsets.length
   )
     throw Error('Choose up to 15 different offsets within five seconds');
-  if (plan.players?.length > 1 || Object.keys(routes).some((name) => !roster.includes(name)))
+  if (
+    (plan.players !== undefined && (!Array.isArray(plan.players) || plan.players.length > 1)) ||
+    !routes ||
+    typeof routes !== 'object' ||
+    Array.isArray(routes) ||
+    Object.keys(routes).some((name) => !roster.includes(name))
+  )
     throw Error('Use solo routes keyed by fighter');
+  // Check original inputs before shifting, then validate the entire batch
+  // before creating an evidence directory or starting the first process.
+  const base = {
+    encounter: plan.encounter,
+    difficulty: plan.difficulty,
+    expect: plan.expect ?? 'won',
+    capture: plan.capture,
+    players: [fighters[0]],
+  };
+  validateRehearsal({ ...base, steps });
+  for (const route of Object.values(routes)) validateRehearsal({ ...base, steps: route });
   const runs = fighters.map((fighter) => ({
     fighter,
-    attempts: offsets.map((offset) => ({
-      offset,
-      run: {
-        encounter: plan.encounter,
-        difficulty: plan.difficulty,
+    attempts: offsets.map((offset) => {
+      const run = {
+        ...base,
         players: [fighter],
-        expect: plan.expect ?? 'won',
         capture: !!output && !!plan.capture,
-        steps: shifted(routes[fighter] ?? steps, offset),
-      },
-    })),
+        steps: shifted(Object.hasOwn(routes, fighter) ? routes[fighter] : steps, offset),
+      };
+      validateRehearsal(run);
+      return { offset, run };
+    }),
   }));
   if (output) mkdirSync(output, { mode: 0o700 });
   const rows = [];

@@ -4,6 +4,7 @@ import { library } from '../storage/library';
 import { Numeric } from './Numeric';
 import { playable, reservedEncounterIds, safeId } from './data';
 import { Medals } from './Medals';
+import { validateRehearsal } from './route';
 import { Recorder, type Steps } from './Recorder';
 import { Inspector } from './Inspector';
 import { Placement, Routes } from './Map';
@@ -38,6 +39,7 @@ export function Studio({ root, close }: Props) {
   const [index, focus] = useState(0);
   const [id, name] = useState('');
   const [template, baseRoom] = useState('');
+  const [recording, setRecording] = useState(false);
   const [routes, saveRoute] = useState<Record<string, Steps>>({});
   const [difficulty, level] = useState(1);
   const [lead, choose] = useState('');
@@ -126,7 +128,7 @@ export function Studio({ root, close }: Props) {
       node?.encounter ??
       matches.find((e) => e.id === selectedTest)?.id ??
       matches[0]?.id;
-    const steps = target ? (routes[target] ?? []) : [];
+    const steps = entry && target && Object.hasOwn(routes, target) ? routes[target] : [];
     const clearResult = () => {
       if (result) message(dirty ? 'Unsaved changes' : 'Ready to playtest');
       show(undefined);
@@ -138,8 +140,26 @@ export function Studio({ root, close }: Props) {
       clearResult();
       test('');
     };
+    // A rename, including Undo and Redo, keeps a route with its encounter.
+    const followRename = (next: Adventure) => {
+      if (next.encounters.length !== d.encounters.length) return;
+      const index = d.encounters.findIndex((e, j) => e.id !== next.encounters[j].id);
+      if (index < 0) return;
+      const from = d.encounters[index].id;
+      const to = next.encounters[index].id;
+      if (
+        !Object.hasOwn(routes, from) ||
+        next.encounters.some((e) => e.id === from) ||
+        d.encounters.some((e) => e.id === to)
+      )
+        return;
+      const updated = { ...routes, [to]: routes[from] };
+      delete updated[from];
+      saveRoute(updated);
+    };
     const commit = (next: Adventure) => {
       if (JSON.stringify(next) === JSON.stringify(d)) return;
+      followRename(next);
       record({ past: [...h.past.slice(-79), d], now: next, future: [] });
       message('Unsaved changes');
       show(undefined);
@@ -163,9 +183,14 @@ export function Studio({ root, close }: Props) {
       } else {
         const changed = v as Encounter;
         next.encounters[i] = changed;
-        if (entry?.id !== changed.id && list.filter((r) => r.id === entry?.id).length === 1)
+        if (
+          entry &&
+          entry.id !== changed.id &&
+          list.filter((r) => r.id === entry.id).length === 1
+        ) {
           for (const n of next.campaign.nodes)
-            if (n.encounter === entry?.id) n.encounter = changed.id;
+            if (n.encounter === entry.id) n.encounter = changed.id;
+        }
       }
       commit(next);
     };
@@ -261,24 +286,31 @@ export function Studio({ root, close }: Props) {
       if (action === 'test') show(undefined);
       message(action === 'test' ? 'Preparing offline battle…' : 'Validating…');
       try {
+        const rehearsal =
+          action === 'test' && target
+            ? {
+                encounter: target,
+                players: partner ? [player, partner] : [player],
+                difficulty: ['easy', 'normal', 'hard'][difficulty],
+                capture: true,
+                steps: steps.length
+                  ? steps
+                  : [
+                      {
+                        frames,
+                        ...(input === 'idle'
+                          ? {}
+                          : { input: { hmove: input === 'left' ? -1 : 1 } }),
+                      },
+                    ],
+              }
+            : undefined;
+        if (rehearsal) validateRehearsal(rehearsal);
         const write = action === 'save' || (action === 'test' && !!dirty);
         const saved = await window.electronAPI.saveAdventure(root, d, src.revision, write);
         if (write) open(saved);
-        if (action === 'test' && target) {
-          const outcome = await window.electronAPI.rehearse(root, {
-            encounter: target,
-            players: partner ? [player, partner] : [player],
-            difficulty: ['easy', 'normal', 'hard'][difficulty],
-            capture: true,
-            steps: steps.length
-              ? steps
-              : [
-                  {
-                    frames,
-                    ...(input === 'idle' ? {} : { input: { hmove: input === 'left' ? -1 : 1 } }),
-                  },
-                ],
-          });
+        if (rehearsal) {
+          const outcome = await window.electronAPI.rehearse(root, rehearsal);
           show(outcome);
           document.querySelector('.ad-studio section')?.scrollTo(0, 0);
           const progress = outcome.progress.encounter;
@@ -302,6 +334,7 @@ export function Studio({ root, close }: Props) {
     const travel = (undo: boolean) => {
       const now = undo ? h.past.at(-1) : h.future[0];
       if (now) {
+        followRename(now);
         text(undefined);
         record(
           undo
@@ -460,6 +493,7 @@ export function Studio({ root, close }: Props) {
             {entry && target && (
               <Recorder
                 key={target}
+                onRecording={setRecording}
                 run={{
                   encounter: target,
                   players: partner ? [player, partner] : [player],
@@ -587,14 +621,16 @@ export function Studio({ root, close }: Props) {
                 )}
               </div>
             )}
-            {entry && src.schema.definitions.medals && entry.kind === 'minigame' && (
-              <Medals
-                entry={entry}
-                fighter={player}
-                index={difficulty + (partner ? 3 : 0)}
-                set={edit}
-              />
-            )}
+            {entry &&
+              src.schema.definitions.medals &&
+              (entry.kind === 'minigame' || entry.medals || entry.fighterMedals) && (
+                <Medals
+                  entry={entry}
+                  fighter={player}
+                  index={difficulty + (partner ? 3 : 0)}
+                  set={edit}
+                />
+              )}
             {value && (
               <Inspector
                 catalog={src.catalog}
@@ -650,6 +686,7 @@ export function Studio({ root, close }: Props) {
               ))}
             </select>
             <select
+              disabled={recording || steps.length > 0}
               aria-label="Input"
               value={input}
               onChange={(e) => {
@@ -661,25 +698,32 @@ export function Studio({ root, close }: Props) {
               <option value="left">Run left</option>
               <option value="right">Run right</option>
             </select>
-            <label>
-              <Numeric
-                label="Frames"
-                value={frames}
-                min={1}
-                max={3600}
-                step={1}
-                change={(n) => {
-                  clearResult();
-                  length(n);
-                }}
-              />{' '}
-              frames
-            </label>
+            {steps.length ? (
+              <span>{steps.reduce((sum, s) => sum + s.frames, 0)} route frames</span>
+            ) : (
+              <label>
+                <Numeric
+                  label="Frames"
+                  value={frames}
+                  min={1}
+                  max={3600}
+                  step={1}
+                  change={(n) => {
+                    clearResult();
+                    length(n);
+                  }}
+                />{' '}
+                frames
+              </label>
+            )}
             <button
               className="ad-save"
               title="Runs the selected game checkout in a private worker"
               disabled={
-                !target || !player || !Number.isInteger(frames) || frames < 1 || frames > 3600
+                recording ||
+                !target ||
+                !player ||
+                (!steps.length && (!Number.isInteger(frames) || frames < 1 || frames > 3600))
               }
               onClick={() => void run('test')}
             >

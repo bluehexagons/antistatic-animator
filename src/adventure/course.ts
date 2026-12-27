@@ -5,6 +5,18 @@ type Segment = { a: readonly number[]; b: readonly number[] };
 export function courseHints(f: Fight, index: number, ground: Segment[], fighter?: string) {
   const point = (p: Point) => [scaled(p.x, index), scaled(p.y, index)];
   const entrances = (f.entrances ?? (f.player?.at ? [f.player.at] : [])).map(point);
+  // In shot puzzles with a wave and no equipped weapon the shooter is an NPC.
+  // Auto-spawned actors have no fixed opening sight line to check.
+  const origins =
+    f.waves?.length && !f.player?.equip
+      ? f.waves
+          .filter((w) => scaled(w.enabled ?? 1, index))
+          .flatMap((w) =>
+            w.npcs.flatMap((n) =>
+              n.at && scaled(n.enabled ?? 1, index) && scaled(n.count, index) ? [point(n.at)] : []
+            )
+          )
+      : entrances;
   const issues: string[] = [];
   entrances.forEach(([x, y], i) => {
     for (let j = 0; j < i; j++)
@@ -63,8 +75,8 @@ export function courseHints(f: Fight, index: number, ground: Segment[], fighter?
       issues.push(label + ' starts off a walkable surface.');
     if (
       (target.shot || (f.goal === 'break' && f.player?.equip)) &&
-      entrances.length &&
-      entrances.every(([u, v]) => ground.some((g) => crosses([u, v - 32], [x, y], g)))
+      origins.length &&
+      origins.every(([u, v]) => ground.some((g) => crosses([u, v - 32], [x, y], g)))
     )
       issues.push(label + ' has stage geometry across every direct opening shot.');
   });

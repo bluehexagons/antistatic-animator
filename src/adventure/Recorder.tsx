@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Rehearsal } from './play';
+import { validateRehearsal, type Rehearsal } from './route';
 
 export type Steps = NonNullable<Rehearsal['steps']>;
 export function recordKeys(keys: Set<string>) {
@@ -18,12 +18,14 @@ export function recordKeys(keys: Set<string>) {
 
 export function Recorder({
   run,
+  onRecording,
   steps,
   set,
   load,
   error,
 }: {
   run: Rehearsal;
+  onRecording: (value: boolean) => void;
   steps: Steps;
   set: (s: Steps) => void;
   load: (run: Rehearsal) => void;
@@ -35,6 +37,7 @@ export function Recorder({
   changes.current = set;
   useEffect(() => {
     if (!recording) return;
+    onRecording(true);
     const keys = new Set<string>();
     const start = performance.now();
     const route: Steps = [];
@@ -66,6 +69,7 @@ export function Recorder({
     window.addEventListener('keyup', key, true);
     window.addEventListener('blur', stop);
     return () => {
+      onRecording(false);
       clearInterval(interval);
       window.removeEventListener('keydown', key, true);
       window.removeEventListener('keyup', key, true);
@@ -73,8 +77,14 @@ export function Recorder({
       sample();
       if (route.length) changes.current(route.slice(0, 600));
     };
-  }, [recording]);
+  }, [recording, onRecording]);
   const save = () => {
+    try {
+      validateRehearsal({ ...run, steps });
+    } catch (e) {
+      error(String(e));
+      return;
+    }
     const link = document.createElement('a');
     link.href = URL.createObjectURL(
       new Blob([JSON.stringify({ ...run, steps }, null, 2)], { type: 'application/json' })
@@ -115,15 +125,8 @@ export function Recorder({
             try {
               if (file.size > 1048576) throw Error('Route exceeds 1 MB');
               const data: Rehearsal = JSON.parse(await file.text());
-              if (
-                data.encounter !== run.encounter ||
-                !Array.isArray(data.steps) ||
-                !data.steps.length ||
-                data.steps.length > 600 ||
-                data.steps.some(
-                  (s) => !Number.isInteger(s.frames) || s.frames < 1 || s.frames > 3600
-                )
-              )
+              validateRehearsal(data);
+              if (data.encounter !== run.encounter || !data.steps?.length)
                 throw Error('Select a valid route for ' + run.encounter);
               load(data);
             } catch (e) {

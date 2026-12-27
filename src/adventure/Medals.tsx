@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { scaled, type Encounter } from './data';
+import { medalGoals, scaled, type Encounter } from './data';
 import { Numeric } from './Numeric';
 const names = ['Bronze', 'Silver', 'Gold', 'Platinum'];
 export function Medals({
@@ -18,6 +18,7 @@ export function Medals({
   const high = entry.score === 'distance' || entry.score === 'points';
   const basis = high ? entry.fight.sport?.target : entry.fight.timeLimit;
   const limits = custom ? entry.fighterMedals?.[fighter] : entry.medals;
+  const goals = limits && basis ? medalGoals(limits, scaled(basis, index), high) : [];
   const update = (next?: number[]) => {
     const e = structuredClone(entry);
     if (custom) {
@@ -61,7 +62,7 @@ export function Medals({
           <p>{high ? 'Percent of target, increasing' : 'Percent of time limit, decreasing'}</p>
           <div className="ad-goals">
             {names.map((name, i) => {
-              const exact = basis ? (scaled(basis, index) * limits[i]) / 100 : 0;
+              const goal = goals[i];
               return (
                 <label key={name}>
                   {name}
@@ -76,8 +77,8 @@ export function Medals({
                   {basis && (
                     <small>
                       {high
-                        ? Math.ceil(exact) + (entry.score === 'distance' ? ' m' : ' pts')
-                        : (Math.floor(exact) / 60).toFixed(2) + ' s'}
+                        ? goal + (entry.score === 'distance' ? ' m' : ' pts')
+                        : (Math.floor((goal * 100) / 60) / 100).toFixed(2) + ' s'}
                     </small>
                   )}
                 </label>

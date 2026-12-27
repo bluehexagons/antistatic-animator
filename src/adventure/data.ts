@@ -143,6 +143,17 @@ export interface Source {
 }
 export const scaled = (n: Scale, index: number) =>
   typeof n === 'number' ? n : n.scale[index % n.scale.length];
+/** Integer medal goals shown in Records. Rounding ties advance by one tick or point. */
+export function medalGoals(limits: number[], basis: number, high: boolean) {
+  let previous = high ? 0 : Infinity;
+  return limits.map((p) => {
+    const scaled = (basis * p) / 100;
+    previous = high
+      ? Math.max(previous + 1, Math.ceil(scaled))
+      : Math.min(previous - 1, Math.floor(scaled));
+    return previous;
+  });
+}
 export function reachable(nodes: ChapterNode[], cleared: Set<string>) {
   return nodes.filter(
     (n) =>
