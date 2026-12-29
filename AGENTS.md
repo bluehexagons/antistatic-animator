@@ -23,7 +23,7 @@ Development environments commonly have related repositories checked out next to 
 
 Check each sister repository's license before borrowing code.
 Translations use CC-BY-SA-4.0; the listed easing and Trace packages use
-Apache-2.0 and MIT respectively.
+Apache-2.0. Easing's `NOTICE.txt` covers the curves it adapts.
 
 ## Build, Test, and Development Commands
 

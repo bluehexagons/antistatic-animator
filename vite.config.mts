@@ -17,6 +17,8 @@ export default defineConfig({
     sourcemap: true,
     // The app loads as one chunk, from disk in Electron.
     chunkSizeWarningLimit: 1000,
+    // Ship the bundled packages' license texts with the page and desktop app.
+    license: { fileName: 'licenses.md' },
   },
   server: {
     port: 5173,
