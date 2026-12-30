@@ -1,3 +1,4 @@
+import path from 'node:path';
 import pkg from './package.json' with { type: 'json' };
 
 const { name, version } = pkg;
@@ -29,5 +30,8 @@ export default {
     /^\/AGENTS\.md$/i,
     /^\/package-lock\.json$/i,
   ],
-  extraResource: [],
+  // Make the web build's notices readable without unpacking app.asar.
+  extraResource: ['LICENSE', 'LICENSE.shared.md', 'NOTICE.easing.txt', 'licenses.md'].map((name) =>
+    path.join(import.meta.dirname, 'dist', name)
+  ),
 };

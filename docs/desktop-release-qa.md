@@ -1,6 +1,6 @@
 # Animator desktop release QA
 
-Test the extracted archive on the intended Windows or macOS desktop. Use the
+Test the extracted archive on the intended Windows, Linux or macOS desktop. Use the
 release candidate's locked dependencies and an interactive session. Record the
 Animator revision, Electron version, OS and architecture, archive SHA-256, and
 each check's outcome in ignored `local-artifacts/`.
@@ -43,6 +43,29 @@ variable in the test shell before launching. Start the executable from a
 different working directory with a fresh `--user-data-dir=<absolute path>`.
 Use a disposable copy of game data for editor changes. Include spaces and
 non-ASCII characters in both the extracted and project paths.
+
+## Desktop notices and library sources
+
+- [ ] Check the extracted Windows and Linux releases for Electron's `LICENSE`
+      and `LICENSES.chromium.html`. Compare `resources/LICENSE`,
+      `resources/LICENSE.shared.md`, `resources/NOTICE.easing.txt` and
+      `resources/licenses.md` with the same files from the web build. Confirm
+      they are readable without extracting `app.asar`.
+- [ ] Check which libraries the locked Electron runtime actually distributes
+      on each platform. In particular, locate `ffmpeg.dll` or `libffmpeg.so`.
+      Record the Electron and Chromium revisions, corresponding FFmpeg source
+      revision, build configuration and patches. Verify the applicable
+      [FFmpeg license](https://ffmpeg.org/legal.html), library replacement
+      and access to the matching source from the release download.
+      Animator currently publishes desktop archives without a separate
+      Electron library source download. The Chromium notice list alone
+      does not identify which binaries each platform ships.
+
+For Electron 45.8.2, [Electron's dependencies](https://github.com/electron/electron/blob/v45.8.2/DEPS)
+select Chromium 156.0.8078.159. Its [dependency list](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.159/DEPS)
+pins FFmpeg to `9db86ce5b5b454dfc96c435f9f0723012980c37f`. Include
+[Electron's FFmpeg patches](https://github.com/electron/electron/tree/v45.8.2/patches/ffmpeg)
+when tracing that build. Recheck these pins on every Electron update.
 
 ## Desktop smoke
 
