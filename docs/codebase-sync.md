@@ -141,4 +141,6 @@ The checked-in stage types and JSON Schema describe the authoring format and
 are shared with the maintainer's permission under MIT (see
 [`src/stage/LICENSE.md`](../src/stage/LICENSE.md)). The model transform helper
 adapts the game's MIT-licensed `app/src/game/hurtbubble-model-transforms.ts`
-for the editor. The rest of the Animator uses Apache 2.0.
+for the editor. The rest of the Animator uses Apache 2.0. The web and Electron
+builds include these terms in `LICENSE.shared.md` and `LICENSE`, alongside
+Vite's `licenses.md` and Easing's separate `NOTICE.easing.txt`.

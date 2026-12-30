@@ -26,6 +26,11 @@ if (indexHtml.includes('frame-ancestors')) {
 if (!fs.existsSync(path.join(distDirectory, 'favicon.svg'))) {
   throw new Error('The web build emitted no favicon');
 }
+for (const name of ['LICENSE', 'LICENSE.shared.md', 'NOTICE.easing.txt', 'licenses.md']) {
+  if (!fs.readFileSync(path.join(distDirectory, name), 'utf8').trim()) {
+    throw new Error(`Empty license or notice in the web build: ${name}`);
+  }
+}
 
 for (const file of javascriptFiles) {
   const source = fs.readFileSync(file, 'utf8');

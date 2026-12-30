@@ -1,7 +1,13 @@
-The stage authoring types and JSON Schema in this directory were copied from
-the Antistatic game repository with the maintainer's permission. They are
-available under the MIT License below. The rest of the Animator uses the
-[Apache License 2.0](../../LICENSE), except files marked otherwise.
+Antistatic Animator uses the following files from Antistatic under the MIT
+License below. The maintainer authorized the shared stage types and schema.
+
+- src/stage/types.ts
+- src/stage/stage.schema.json
+- src/animator/operations/model-transforms.ts (adapted from the game's
+  app/src/game/hurtbubble-model-transforms.ts)
+
+The rest of Antistatic Animator uses Apache License 2.0 except where marked
+otherwise. See LICENSE for the full text.
 
 MIT License
 

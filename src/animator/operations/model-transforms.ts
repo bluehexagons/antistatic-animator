@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 bluehexagons, LLC. See src/stage/LICENSE.md.
 // Adapted from Antistatic's app/src/game/hurtbubble-model-transforms.ts.
 
 import { objHas } from '../../utils';

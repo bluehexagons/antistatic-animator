@@ -7,7 +7,26 @@ const pkg = JSON.parse(fs.readFileSync('package.json', 'utf-8'));
 const frameAncestorsHeaders = { 'Content-Security-Policy': "frame-ancestors 'none';" };
 export default defineConfig({
   base: process.env.VITE_BASE || './',
-  plugins: [stageValidatorPlugin, react()],
+  plugins: [
+    stageValidatorPlugin,
+    react(),
+    {
+      name: 'animator-notices',
+      // Vite's dependency report omits local files and separate NOTICE texts.
+      generateBundle() {
+        const easing = import.meta.resolve('@bluehexagons/easing/package.json');
+        for (const [fileName, source] of [
+          ['LICENSE', 'LICENSE'],
+          ['LICENSE.shared.md', 'src/stage/LICENSE.md'],
+          ['NOTICE.easing.txt', new URL('NOTICE.txt', easing)],
+        ] as const) {
+          const text = fs.readFileSync(source, 'utf8');
+          if (!text.trim()) throw new Error(`Empty notice: ${source}`);
+          this.emitFile({ type: 'asset', fileName, source: text });
+        }
+      },
+    },
+  ],
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version),
   },
