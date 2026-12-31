@@ -892,6 +892,11 @@
       "properties": {
         "schemaVersion": { "const": 2 },
         "models": { "type": "array", "items": { "$ref": "#/$defs/model" } },
+        "platformModels": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
+        },
         "collision": { "type": "array", "items": { "$ref": "#/$defs/collision" } },
         "windZones": { "type": "array", "items": { "$ref": "#/$defs/windZone" } },
         "collisionModel": { "$ref": "#/$defs/collisionModel" },

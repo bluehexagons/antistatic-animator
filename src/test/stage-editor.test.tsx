@@ -171,6 +171,24 @@ describe('stage viewport framing', () => {
 });
 
 describe('stage document operations', () => {
+  it('preserves static platform references across edits and saves', () => {
+    const stage = createStageDocument('Platform fixture');
+    const deck = addStageSceneItem(stage, 'model');
+    stage.scene.platformModels = [' model-0 '];
+    const source = renderStageFile(undefined, stage);
+    const renamed = renameStageSceneItem(stage, deck, 'deck');
+    const saved = parseStageDocument(renderStageFile(source, stage));
+    expect(saved.issues).toEqual([]);
+    expect(saved.document?.scene.platformModels).toEqual(['deck']);
+    stage.scene.platformModels.push(' deck ', 'absent');
+    expect(validateStageDocument(stage).map((issue) => issue.path)).toEqual([
+      '/scene/platformModels/1',
+      '/scene/platformModels/2',
+    ]);
+    expect(removeStageSceneItem(stage, renamed)).toBe(true);
+    expect(stage.scene.platformModels).toEqual(['absent']);
+  });
+
   it('preserves authored skies when editing a stage and rejects invalid sky ranges', () => {
     const stage = createStageDocument('Moonlit harbor');
     stage.lighting = {

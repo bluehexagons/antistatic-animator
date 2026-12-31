@@ -315,6 +315,7 @@ export interface StageAnimation {
 export interface StageScene {
   schemaVersion: typeof STAGE_SCENE_SCHEMA_VERSION;
   models?: StageModel[];
+  platformModels?: string[];
   palettes?: Record<string, StageModelPalette>;
   collision?: StageCollision[];
   windZones?: StageWindZone[];

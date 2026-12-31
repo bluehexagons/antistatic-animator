@@ -64,6 +64,14 @@ const semanticIssues = (stage: StageDocument): StageIssue[] => {
     return ids;
   };
   const modelIds = collectIds('models', stage.scene.models);
+  const platforms = new Set<string>();
+  for (const [index, reference] of (stage.scene.platformModels ?? []).entries()) {
+    const id = reference.trim();
+    const path = `/scene/platformModels/${index}`;
+    if (!modelIds.has(id)) issues.push({ path, message: `unknown model "${id}"` });
+    if (platforms.has(id)) issues.push({ path, message: `duplicate platform model "${id}"` });
+    platforms.add(id);
+  }
   const collisionIds = collectIds('collision', stage.scene.collision);
   collectIds('windZones', stage.scene.windZones);
   const pointIds = collectIds('effects/pointLights', stage.scene.effects?.pointLights);
@@ -540,6 +548,10 @@ export const removeStageSceneItem = (stage: StageDocument, selection: StageSelec
     case 'model': {
       const removed = remove(stage.scene.models);
       if (!removed) return false;
+      if (stage.scene.platformModels)
+        stage.scene.platformModels = stage.scene.platformModels.filter(
+          (model) => model.trim() !== id
+        );
       for (const collision of stage.scene.collision ?? []) {
         if (collision.model?.trim() === id) delete collision.model;
       }
@@ -608,6 +620,10 @@ export const renameStageSceneItem = (
   switch (selection.kind) {
     case 'model':
       rename(stage.scene.models);
+      if (stage.scene.platformModels)
+        stage.scene.platformModels = stage.scene.platformModels.map((model) =>
+          model.trim() === oldId ? nextId : model
+        );
       for (const collision of stage.scene.collision ?? [])
         if (collision.model?.trim() === oldId) collision.model = nextId;
       for (const emitter of stage.scene.effects?.particleEmitters ?? []) {
