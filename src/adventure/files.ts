@@ -1,4 +1,4 @@
-import { checkPieces, landingY } from './level';
+import { checkPieces, supports } from './level';
 import { readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -247,15 +247,7 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
         for (const point of spots) {
           const x = scaled(point.x, i),
             y = scaled(point.y, i);
-          if (
-            !level.pieces.some(
-              (p) =>
-                p.kind !== 'lift' &&
-                x >= p.left &&
-                x <= p.right &&
-                ('grounded' in point ? !p.rise && y === p.y : y < landingY(p, x))
-            )
-          )
+          if (!level.pieces.some((p) => supports(p, x, y, 'grounded' in point)))
             fail('Missing landing under entrance or pad');
         }
       }

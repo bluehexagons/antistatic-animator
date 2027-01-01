@@ -21,6 +21,7 @@ it('maps a solid landing and the full path of a travelling platform', () => {
         level: {
           site: 'yard',
           pieces: [
+            { kind: 'bay', left: 430, right: 715, y: -192, wall: 'right', height: 225, roof: 192 },
             { kind: 'pier', left: -120, right: 120, y: 0, rise: 40 },
             { kind: 'scaffold', left: -290, right: -194, y: -100, height: 300 },
             { kind: 'lift', left: 40, right: 150, y: -90, travel: { x: 240, y: -75, ticks: 150 } },
@@ -32,7 +33,9 @@ it('maps a solid landing and the full path of a travelling platform', () => {
       set={() => {}}
     />
   );
-  expect(markup).toContain('yard · 3 pieces');
+  expect(markup).toContain('yard · 4 pieces');
+  expect(markup).toContain('285,0 93,0 123,36 229,36 229,225 0,225 30,261 285,261');
+  expect(markup).toContain('x1="229" y1="225" x2="0" y2="225"');
   expect(markup).toContain('x2="240" y2="-40"');
   expect(markup).toContain('0,0 96,0 96,268 70,300 26,300 0,268');
   expect(markup).toContain('translate(-120 0)');

@@ -58,6 +58,17 @@ grabbable top and a tapered base. Give it 60–168 units of width and 120–480
 units of **Height**. Drag the colored edge on the map, then set its
 exact left, right and Y coordinates in the inspector. Long decks tile
 automatically. One continuous edge keeps the run free of internal ledges.
+Choose a **Landmark** for the background. The **Decking** setting on a
+walk switches between grating, a suspended rack and a pipe run.
+
+Choose **Bay** to form a corner. Set **Wall** to the closed side and
+give the piece at least 164 units of width. **Y** sets the top of the
+wall. **Height** (144–480) measures down to the floor. Add **Roof** to
+extend the top over the floor by 164 units or more, measured from the
+outside of the wall. Keep it within the piece width. Drag either gold
+edge to move the room. A walk can meet the inside wall, continue from
+the exposed end of the floor or join a roof edge. Check that moving
+platforms clear the 56-unit wall and 36-unit roof throughout their travel.
 
 Y is the height at the left edge, increasing downward. Add **Rise** to a
 walk, girder or pier to raise the right edge. A negative value makes a

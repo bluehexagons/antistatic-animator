@@ -1,4 +1,4 @@
-import { checkPieces, outline, landingY } from '../adventure/level';
+import { checkPieces, outline, landingY, supports, surfaces } from '../adventure/level';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,6 +54,65 @@ it('fits sloped decks, connected ramps and full height wall faces', () => {
   expect(() => checkPieces([deck, { ...wall, rise: 2 }], fail)).toThrow(/rise/);
   expect(() => checkPieces([{ ...deck, rise: -91 }], fail)).toThrow(/rise/);
   expect(() => checkPieces([deck, { ...wall, height: undefined }], fail)).toThrow(/height/);
+});
+
+it('leaves bay interiors open and tests both landings and the entire lift path', () => {
+  const fail = (why: string) => {
+    throw Error(why);
+  };
+  const room = {
+    kind: 'bay',
+    left: 20,
+    right: 340,
+    y: -210,
+    height: 240,
+    wall: 'right',
+    roof: 200,
+  } as const;
+  const lift = {
+    kind: 'lift',
+    left: 134,
+    right: 240,
+    y: -100,
+    travel: { x: -50, y: 55, ticks: 140 },
+  } as const;
+  const ramp = { kind: 'walk', left: -80, right: 20, y: 5, rise: -25, decking: 'pipes' } as const;
+  checkPieces([room, ramp, lift], fail);
+  expect(surfaces(room)).toEqual([
+    [
+      [320, 0],
+      [120, 0],
+    ],
+    [
+      [264, 240],
+      [0, 240],
+    ],
+  ]);
+  expect(surfaces({ ...room, wall: 'left', roof: undefined })).toEqual([
+    [
+      [0, 0],
+      [56, 0],
+    ],
+    [
+      [56, 240],
+      [320, 240],
+    ],
+  ]);
+  expect(supports(room, 170, -210, true)).toBe(true);
+  expect(supports(room, 170, 30, true)).toBe(true);
+  expect(supports(room, 120, -210, true)).toBe(false);
+  expect(supports(room, 300, 30, true)).toBe(false);
+  expect(supports(room, 210, -170, false)).toBe(false);
+  expect(supports(room, 210, -10, false)).toBe(true);
+  expect(() => checkPieces([room, { ...ramp, y: 6 }], fail)).toThrow(/Overlapping/);
+  expect(() => checkPieces([room, { ...lift, travel: { ...lift.travel, y: -135 } }], fail)).toThrow(
+    /Overlapping/
+  );
+  expect(() => checkPieces([room, { ...lift, travel: { ...lift.travel, x: 50 } }], fail)).toThrow(
+    /Overlapping/
+  );
+  expect(() => checkPieces([{ ...room, roof: 321 }], fail)).toThrow(/roof/);
+  expect(() => checkPieces([{ ...room, decking: 'rack' }], fail)).toThrow(/decking/);
 });
 
 it('checks modular landings and lift travel without a stage catalog', () => {

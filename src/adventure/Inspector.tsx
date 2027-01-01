@@ -144,7 +144,12 @@ export function Inspector({ catalog, schema, data, project, kind, value, set }: 
     if (x.const !== undefined) return x.const;
     if (key === 'pieces' && x.type === 'object')
       return { kind: 'girder', left: -180, right: 180, y: 0 };
-    if (key === 'height' && parent.kind === 'scaffold') return 240;
+    if (key === 'height' && (parent.kind === 'scaffold' || parent.kind === 'bay')) return 240;
+    if (key === 'roof' && parent.kind === 'bay')
+      return Math.min(
+        1000,
+        Math.max(164, Math.round((Number(parent.right) - Number(parent.left)) * 0.7))
+      );
     if (key === 'travel' && x.type === 'object') return { x: 0, y: -100, ticks: 150 };
     if (x.oneOf || x.anyOf) return initial((x.oneOf ?? x.anyOf)![0], key, path, parent);
     if (x.type === 'array')
@@ -316,9 +321,12 @@ export function Inspector({ catalog, schema, data, project, kind, value, set }: 
       const piece = key === 'pieces';
       const supported = (k: string) => {
         if (!piece) return true;
-        if (k === 'height') return row.kind === 'scaffold';
+        if (k === 'height') return row.kind === 'scaffold' || row.kind === 'bay';
+        if (k === 'wall' || k === 'roof') return row.kind === 'bay';
+        if (k === 'decking') return row.kind === 'walk';
         if (k === 'travel') return row.kind === 'lift';
-        if (k === 'rise') return row.kind !== 'lift' && row.kind !== 'scaffold';
+        if (k === 'rise')
+          return row.kind !== 'lift' && row.kind !== 'scaffold' && row.kind !== 'bay';
         return true;
       };
       const optional = Object.keys(x.properties ?? {}).filter(
@@ -343,8 +351,16 @@ export function Inspector({ catalog, schema, data, project, kind, value, set }: 
               (n) => {
                 const updated = { ...row, [k]: n };
                 if (piece && k === 'kind') {
-                  if (n === 'lift' || n === 'scaffold') delete updated.rise;
-                  if (n === 'scaffold') updated.height ??= 240;
+                  if (n === 'lift' || n === 'scaffold' || n === 'bay') delete updated.rise;
+                  if (n !== 'walk') delete updated.decking;
+                  if (n === 'bay') {
+                    updated.wall ??= 'left';
+                    updated.height = Math.max(144, Number(updated.height ?? 240));
+                  } else {
+                    delete updated.wall;
+                    delete updated.roof;
+                  }
+                  if (n === 'scaffold' || n === 'bay') updated.height ??= 240;
                   else delete updated.height;
                   if (n === 'lift')
                     updated.travel ??= initial(x.properties!.travel, 'travel', path, row);

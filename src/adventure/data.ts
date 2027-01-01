@@ -94,7 +94,10 @@ export type Fight = {
   phases?: { id: string; damage: number; abilities: string[] }[];
 };
 export type LevelPiece = {
-  kind: 'girder' | 'pier' | 'walk' | 'lift' | 'scaffold';
+  kind: 'girder' | 'pier' | 'walk' | 'lift' | 'scaffold' | 'bay';
+  wall?: 'left' | 'right';
+  roof?: number;
+  decking?: 'pipes' | 'rack' | 'grate';
   rise?: number;
   height?: number;
   left: number;
@@ -109,7 +112,7 @@ export type Encounter = {
   medals?: number[];
   fighterMedals?: Record<string, number[]>;
   stage?: string;
-  level?: { site: string; pieces: LevelPiece[] };
+  level?: { site: string; landmark?: 'crane' | 'kiln' | 'rotor' | 'silos'; pieces: LevelPiece[] };
   fight: Fight;
   title: string;
   goal: string;

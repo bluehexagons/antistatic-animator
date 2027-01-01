@@ -1,4 +1,4 @@
-import { outline } from './level';
+import { outline, surfaces } from './level';
 import { courseHints } from './course';
 import { Numeric } from './Numeric';
 import { useRef, useState } from 'react';
@@ -266,6 +266,7 @@ export function Placement({
         {pieces.map(({ kind, left, right, y, travel }, i) => {
           const active = pieceDrag?.slot === i;
           const points = outline(pieces[i]);
+          const edges = surfaces(pieces[i], points);
           const tip = points[1][1];
           const color = points.length > 2 ? gold : blue;
           const width = right - left;
@@ -309,10 +310,21 @@ export function Placement({
                   strokeOpacity={0.45}
                 />
               )}
-              <line x2={width} y2={tip} stroke={color} strokeWidth={3 * unit} />
-              <line x2={width} y2={tip} stroke="transparent" strokeWidth={14 * unit} />
+              {edges.map(([[x1, y1], [x2, y2]], edge) => (
+                <g key={edge}>
+                  <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={3 * unit} />
+                  <line
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke="transparent"
+                    strokeWidth={14 * unit}
+                  />
+                </g>
+              ))}
               <text
-                x={width / 2}
+                x={(points[0][0] + points[1][0]) / 2}
                 y={tip / 2 + 14 * unit}
                 textAnchor="middle"
                 fontSize={11 * unit}
