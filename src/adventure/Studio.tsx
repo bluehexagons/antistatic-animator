@@ -262,7 +262,12 @@ export function Studio({ root, close }: Props) {
           e.score = 'damage';
           e.title = template.title;
           e.goal = template.goal;
-          e.fight = { goal: 'survive', timeLimit: 1800, label: template.fight.label };
+          e.fight = {
+            goal: 'survive',
+            timeLimit: 1800,
+            label: template.fight.label,
+            ...(e.level && { entrances: e.fight.entrances }),
+          };
         }
         next.encounters.push({ ...e, id });
         pickRoom(id);

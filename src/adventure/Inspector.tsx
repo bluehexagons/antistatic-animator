@@ -20,7 +20,8 @@ const describe = (entry: unknown) => {
   if (!entry || typeof entry !== 'object') return String(entry);
   const r = entry as Row;
   return String(
-    r.id ??
+    (r.left !== undefined ? [r.kind, r.left, '–', r.right, 'at', r.y].join(' ') : undefined) ??
+      r.id ??
       r.type ??
       r.name ??
       r.character ??
@@ -141,6 +142,9 @@ export function Inspector({ catalog, schema, data, project, kind, value, set }: 
   const initial = (s: Schema, key: string, path: string, parent: Row = {}): unknown => {
     const x = def(s);
     if (x.const !== undefined) return x.const;
+    if (key === 'pieces' && x.type === 'object')
+      return { kind: 'girder', left: -180, right: 180, y: 0 };
+    if (key === 'travel' && x.type === 'object') return { x: 0, y: -100, ticks: 150 };
     if (x.oneOf || x.anyOf) return initial((x.oneOf ?? x.anyOf)![0], key, path, parent);
     if (x.type === 'array')
       return Array.from({ length: x.minItems ?? 0 }, () => initial(x.items!, key, path, parent));

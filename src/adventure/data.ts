@@ -93,13 +93,21 @@ export type Fight = {
   beacon?: Point & { radius: number };
   phases?: { id: string; damage: number; abilities: string[] }[];
 };
+export type LevelPiece = {
+  kind: 'girder' | 'pier' | 'walk' | 'lift';
+  left: number;
+  right: number;
+  y: number;
+  travel?: { x: number; y: number; ticks: number };
+};
 export type Encounter = {
   id: string;
   kind?: 'scenario' | 'battle' | 'minigame';
   score?: 'damage' | 'time' | 'points' | 'distance';
   medals?: number[];
   fighterMedals?: Record<string, number[]>;
-  stage: string;
+  stage?: string;
+  level?: { site: string; pieces: LevelPiece[] };
   fight: Fight;
   title: string;
   goal: string;

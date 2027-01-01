@@ -531,6 +531,24 @@
       "maxItems": 3,
       "items": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
     },
+    "reflectionCard": {
+      "type": "object",
+      "required": ["azimuth", "elevation", "halfWidth", "halfHeight", "gain"],
+      "properties": {
+        "azimuth": { "type": "number", "minimum": -180, "maximum": 180 },
+        "elevation": { "type": "number", "minimum": -90, "maximum": 90 },
+        "roll": { "type": "number", "minimum": -180, "maximum": 180 },
+        "halfWidth": { "type": "number", "minimum": 1, "maximum": 80 },
+        "halfHeight": { "type": "number", "minimum": 1, "maximum": 80 },
+        "gain": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "number", "minimum": 0, "maximum": 16 }
+        }
+      },
+      "additionalProperties": false
+    },
     "lowQualityFill": {
       "type": "object",
       "required": ["minimum", "maximum", "color", "intensity", "feather"],
@@ -582,11 +600,17 @@
           "type": "object",
           "properties": {
             "intensity": { "type": "number", "minimum": 0, "maximum": 16 },
+            "scattering": { "type": "number", "minimum": 0, "maximum": 1 },
             "saturation": { "type": "number", "minimum": 0, "maximum": 1 }
           },
           "additionalProperties": false
         },
         "reflectionProbe": { "$ref": "#/$defs/reflectionProbe" },
+        "reflectionCards": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/reflectionCard" }
+        },
         "localReflectionProbes": {
           "type": "array",
           "maxItems": 2,

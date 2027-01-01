@@ -29,6 +29,43 @@ it('distinguishes branches from mandatory checkpoints', () => {
   expect(scaled({ scale: [30, 40, 50] }, 4)).toBe(40);
   expect(scaled({ scale: [1, 2, 3, 4, 5, 6] }, 4)).toBe(5);
 });
+it('checks modular landings and lift travel without a stage catalog', () => {
+  const project: Project = { stages: new Map(), pairs: [], problems: [] };
+  const data: Adventure = {
+    campaign: { title: 'demo', help: 'intro', nodes: [node('a')] },
+    abilities: {},
+    variants: {},
+    encounters: [
+      {
+        id: 'a',
+        title: 'test',
+        goal: 'test',
+        level: {
+          site: 'yard',
+          pieces: [
+            { kind: 'girder', left: -200, right: 200, y: 0 },
+            { kind: 'lift', left: 30, right: 130, y: -140, travel: { x: 0, y: 55, ticks: 120 } },
+          ],
+        },
+        fight: {
+          goal: 'route',
+          label: 'test',
+          entrances: [-120, 120, -60, 60].map((x) => ({ x, y: -16 })),
+          targets: [{ x: 0, y: 0, grounded: true }],
+        },
+      },
+    ],
+  };
+  checkLinks(data, project);
+  const row = data.encounters[0];
+  row.fight.targets![0].y = { scale: [0, 0, 0, 0, 0, 8] };
+  expect(() => checkLinks(data, project)).toThrow(/landing/);
+  row.level!.pieces[1].travel!.y = 160;
+  expect(() => checkLinks(data, project)).toThrow(/Overlapping/);
+  row.stage = 'Room';
+  expect(() => checkLinks(data, project)).toThrow(/stage or a level/);
+});
+
 it('checks co-op cells, links and missing goals', () => {
   const project: Project = {
     stages: new Map([['stages/room.json', createStageDocument('Room')]]),

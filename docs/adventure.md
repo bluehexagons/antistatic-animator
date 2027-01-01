@@ -6,8 +6,8 @@ and character data. Build the game before playtesting. Save pending character
 and stage changes first. The adventure workspace reads the selected project's
 files and saves its own document.
 
-Choose **Adventure** in the toolbar. Try **Encounters → relay**, select Silicon
-and **Run right**, enter 160 frames, then click **Playtest relay**. A private
+Choose **Adventure** in the toolbar. Try **Encounters → path**, select Silicon
+and **Run right**, enter 44 frames, then click **Playtest path**. A private
 game worker runs through the countdown, applies the input and returns an
 in-game capture with the result. Use this only with a trusted game checkout.
 **Save + test** validates and writes changes before launching. **Retry**
@@ -22,7 +22,7 @@ your ordinary save.
    goal description and HUD label with Fluent message keys. Add translations
    in the game's translation project. The inspector's **Fight → Goal**
    selects the actual win condition.
-2. Pick a stage. Drag markers to position actors, entrances, pickups, targets,
+2. Pick a stage or assemble a level from pieces. Drag markers to position actors, entrances, pickups, targets,
    a friendly NPC or a beacon. Positions are world units with positive Y down.
    Auto markers are suggestions. Drag to pin one or remove **At** to leave
    placement to the game. Stage outlines show initial collision geometry.
@@ -46,6 +46,21 @@ your ordinary save.
    The desktop validates file structure before opening the inspector. To
    fix a schema error, edit the reported field in the file or preview a
    corrective CLI patch.
+
+## Assemble a level
+
+Duplicate a modular event such as **relay** or **gallery**. Keep exactly one
+of **Level** and **Stage** on the encounter. In **Level**, choose a site for
+lighting and scenery. **Add to Pieces** adds a solid deck. Choose **Girder**
+or **Pier** for solid ground, **Walk** for a drop-through platform, or
+**Lift** for a moving one. Drag the colored edge on the map, then set its
+exact left, right and Y coordinates in the inspector. Long decks tile
+automatically. One continuous edge keeps the run free of internal ledges.
+
+Give lifts **Travel** with an X and Y offset and the duration of one leg in
+ticks. The dashed outline marks the far end. Leave the entire path clear.
+Use four entrances with fixed surfaces below them. Set a grounded pad's Y to
+the supporting surface. Check every difficulty and try the jump in game.
 
 ## Make a mini-game
 

@@ -81,14 +81,23 @@ export function Placement({
       })
     )
   );
-  const ground = (stage?.scene.collision ?? [])
-    .flatMap((c) => [c, mirroredCollision(stage!, c)])
-    .flatMap((c) =>
-      c ? [{ a: stagePointToWorld(stage!, c.from), b: stagePointToWorld(stage!, c.to) }] : []
-    );
+  const pieces = draft.level?.pieces ?? [];
+  const ground = draft.level
+    ? pieces.map((p) => ({ a: [p.left, p.y], b: [p.right, p.y] }))
+    : (stage?.scene.collision ?? [])
+        .flatMap((c) => [c, mirroredCollision(stage!, c)])
+        .flatMap((c) =>
+          c ? [{ a: stagePointToWorld(stage!, c.from), b: stagePointToWorld(stage!, c.to) }] : []
+        );
   const hints = courseHints(f, index, ground, fighter);
   const x = ground.flatMap((g) => [g.a[0], g.b[0]]),
     y = ground.flatMap((g) => [g.a[1], g.b[1]]);
+  for (const piece of pieces) {
+    if (piece.travel) {
+      x.push(piece.left + piece.travel.x, piece.right + piece.travel.x);
+      y.push(piece.y + piece.travel.y);
+    }
+  }
   for (const { point: p } of markers) {
     x.push(scaled(p.x, index));
     y.push(scaled(p.y, index));
@@ -105,6 +114,14 @@ export function Placement({
   const svg = useRef<SVGSVGElement>(null);
   const [drag, move] = useState<{ marker: number; x: number; y: number } | null>(null);
   const unit = width / 560;
+  const [pieceDrag, place] = useState<{
+    slot: number;
+    anchor: number;
+    left: number;
+    y: number;
+  } | null>(null);
+  const pointer = (e: React.PointerEvent) =>
+    new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse());
   const first = (k: string) => project.pairs.find((p) => kindOf(p.body) === k)?.body.name ?? k;
   const point = { x: Math.round(((markers.length % 6) - 2.5) * 50), y: -50 };
   const actions: Record<string, () => void> = {
@@ -150,7 +167,7 @@ export function Placement({
   return (
     <>
       <div className="ad-row">
-        <b>{draft.stage}</b>
+        <b>{draft.level ? draft.level.site + ' · ' + pieces.length + ' pieces' : draft.stage}</b>
         <span>
           {f.goal} · {f.timeLimit ? scaled(f.timeLimit, index) / 60 + ' s' : 'No time limit'}
         </span>
@@ -197,14 +214,29 @@ export function Placement({
         ref={svg}
         viewBox={[left, top, width, height].join(' ')}
         onPointerMove={(e) => {
+          if (!drag && !pieceDrag) return;
+          const p = pointer(e);
+          if (pieceDrag) {
+            place({ ...pieceDrag, left: Math.round(p.x - pieceDrag.anchor), y: Math.round(p.y) });
+            return;
+          }
           if (!drag) return;
-          const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
-            svg.current!.getScreenCTM()!.inverse()
-          );
           move({ ...drag, x: Math.round(p.x), y: Math.round(p.y) });
         }}
-        onPointerCancel={() => move(null)}
+        onPointerCancel={() => {
+          move(null);
+          place(null);
+        }}
         onPointerUp={() => {
+          if (pieceDrag) {
+            const piece = pieces[pieceDrag.slot];
+            piece.right += pieceDrag.left - piece.left;
+            piece.left = pieceDrag.left;
+            piece.y = pieceDrag.y;
+            place(null);
+            set(draft);
+            return;
+          }
           if (!drag) return;
           const p = markers[drag.marker].point;
           markers[drag.marker].pin?.(p);
@@ -221,17 +253,71 @@ export function Placement({
           </pattern>
         </defs>
         <rect x={left} y={top} width={width} height={height} fill="url(#ad-grid)" />
-        {ground.map(({ a, b }, i) => (
-          <line
-            key={i}
-            x1={a[0]}
-            y1={a[1]}
-            x2={b[0]}
-            y2={b[1]}
-            stroke="#778899"
-            strokeWidth={3 * unit}
-          />
-        ))}
+        {pieces.map(({ kind, left, right, y, travel }, i) => {
+          const active = pieceDrag?.slot === i;
+          const height = kind === 'girder' ? 33 : kind === 'pier' ? 58 : 0;
+          const color = height ? gold : blue;
+          const width = right - left;
+          return (
+            <g
+              key={i}
+              transform={`translate(${active ? pieceDrag.left : left} ${active ? pieceDrag.y : y})`}
+              style={{ cursor: active ? 'grabbing' : 'grab' }}
+              onPointerDown={(e) => {
+                const p = pointer(e);
+                svg.current!.setPointerCapture(e.pointerId);
+                place({ slot: i, anchor: p.x - left, left, y });
+              }}
+            >
+              <title>{[kind, left + ' – ' + right, y].join(' · ')}</title>
+              {travel && (
+                <g stroke={blue} strokeDasharray="5 4" pointerEvents="none">
+                  <line x1={width / 2} x2={width / 2 + travel.x} y2={travel.y} />
+                  <line
+                    x1={travel.x}
+                    x2={width + travel.x}
+                    y1={travel.y}
+                    y2={travel.y}
+                    strokeWidth={2 * unit}
+                  />
+                </g>
+              )}
+              {height > 0 && (
+                <rect
+                  width={Math.max(0, width)}
+                  height={height}
+                  fill={color}
+                  fillOpacity={0.1}
+                  stroke={color}
+                  strokeOpacity={0.45}
+                />
+              )}
+              <line x2={width} stroke={color} strokeWidth={3 * unit} />
+              <line x2={width} stroke="transparent" strokeWidth={14 * unit} />
+              <text
+                x={width / 2}
+                y={14 * unit}
+                textAnchor="middle"
+                fontSize={11 * unit}
+                fill={color}
+              >
+                {active ? pieceDrag.left + ', ' + pieceDrag.y : i + 1 + ' · ' + kind}
+              </text>
+            </g>
+          );
+        })}
+        {!draft.level &&
+          ground.map(({ a, b }, i) => (
+            <line
+              key={i}
+              x1={a[0]}
+              y1={a[1]}
+              x2={b[0]}
+              y2={b[1]}
+              stroke="#778899"
+              strokeWidth={3 * unit}
+            />
+          ))}
         {markers.map(({ point: p, name, color }, i) => {
           const held = drag?.marker === i;
           const px = held ? drag.x : scaled(p.x, index),
@@ -251,10 +337,7 @@ export function Placement({
               }}
               style={{ cursor: 'grab' }}
             >
-              <title>
-                {name} · {px}, {py}
-                {shot && ' · ' + shot}
-              </title>
+              <title>{name + ' · ' + px + ', ' + py + (shot ? ' · ' + shot : '')}</title>
               {glide && active(glide) && (
                 <line
                   x2={scaled(glide.x ?? 0, index)}
@@ -298,7 +381,9 @@ export function Placement({
         })}
       </svg>
       <small>
-        Drag markers in world units. Auto markers show suggested spawns. Drag to pin them.
+        {draft.level
+          ? 'Drag pieces by their top edge. Gold decks are solid. Blue platforms allow drop-through. Dashes show lift travel.'
+          : 'Drag markers in world units. Auto markers show suggested spawns. Drag to pin them.'}
       </small>
       <h3>Reinforcements</h3>
       {waves.map((w, i) => {

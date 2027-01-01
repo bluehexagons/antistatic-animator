@@ -10,6 +10,33 @@ import { Studio } from '../adventure/Studio';
 import type { Adventure, Source } from '../adventure/data';
 import { library } from '../storage/library';
 
+it('maps a solid landing and the full path of a travelling platform', () => {
+  const markup = renderToStaticMarkup(
+    <Placement
+      entry={{
+        id: 'room',
+        title: 'test',
+        goal: 'test',
+        fight: { goal: 'break', label: 'test' },
+        level: {
+          site: 'yard',
+          pieces: [
+            { kind: 'pier', left: -120, right: 120, y: 0 },
+            { kind: 'lift', left: 40, right: 150, y: -90, travel: { x: 240, y: -75, ticks: 150 } },
+          ],
+        },
+      }}
+      index={0}
+      project={{ pairs: [], stages: new Map(), problems: [] }}
+      set={() => {}}
+    />
+  );
+  expect(markup).toContain('yard · 2 pieces');
+  expect(markup).toContain('translate(-120 0)');
+  expect(markup).toContain('x2="350"');
+  expect(markup).toContain('y2="-75"');
+});
+
 it('previews the same truncated hundredths as the game', () => {
   const entry = {
     id: 'race',

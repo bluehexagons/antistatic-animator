@@ -129,11 +129,40 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
     }
     abilities(v.abilities, [v.base]);
   }
-  for (const { id, kind, stage, fight: f, score, medals, fighterMedals } of d.encounters) {
+  for (const { id, kind, stage, level, fight: f, score, medals, fighterMedals } of d.encounters) {
     const fail = (why: string) => {
       throw Error(id + ' · ' + why);
     };
-    if (![...project.stages.values()].some((s) => s.name === stage)) fail('Unknown stage ' + stage);
+    if (!!stage === !!level) fail('Choose a stage or a level');
+    if (level) {
+      if (f.sport) fail('Sport equipment needs a stage');
+      if (f.entrances?.length !== 4) fail('Provide four level entrances');
+      if (!level.pieces.some((p) => p.kind === 'girder' || p.kind === 'pier'))
+        fail('Add a solid landing');
+      const extents = level.pieces.map(({ kind, left, right, y, travel }) => {
+        if (right - left < 60 || (travel && right - left > 180)) fail('Check platform width');
+        if ((kind === 'lift') !== !!travel || (travel && !travel.x && !travel.y))
+          fail('Only lifts require travel');
+        const dx = travel?.x ?? 0,
+          dy = travel?.y ?? 0;
+        return {
+          x0: Math.min(left, left + dx),
+          x1: Math.max(right, right + dx),
+          y0: Math.min(y, y + dy),
+          y1: Math.max(y, y + dy) + (kind === 'pier' ? 58 : kind === 'girder' ? 33 : 0),
+        };
+      });
+      for (const [i, a] of extents.entries()) {
+        if (
+          extents
+            .slice(0, i)
+            .some((b) => a.x1 >= b.x0 && b.x1 >= a.x0 && a.y1 >= b.y0 && b.y1 >= a.y0)
+        )
+          fail('Overlapping level pieces');
+      }
+    }
+    if (stage && ![...project.stages.values()].some((s) => s.name === stage))
+      fail('Unknown stage ' + stage);
     if (kind === 'minigame' && nodes.some((n) => n.encounter === id))
       fail('Mini-games must be standalone');
     const high = score === 'distance' || score === 'points';
@@ -218,6 +247,26 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
     for (const w of f.waves ?? []) for (const n of w.npcs) entity(n.name, 'npc');
     for (let i = 0; i < 6; i++) {
       const active = (v: { enabled?: Scale }) => scaled(v.enabled ?? 1, i) !== 0;
+      if (level) {
+        const spots = [
+          ...(f.entrances ?? []),
+          ...(f.targets ?? []).filter((t) => t.grounded && active(t)),
+        ];
+        for (const point of spots) {
+          const x = scaled(point.x, i),
+            y = scaled(point.y, i);
+          if (
+            !level.pieces.some(
+              (p) =>
+                p.kind !== 'lift' &&
+                x >= p.left &&
+                x <= p.right &&
+                ('grounded' in point ? y === p.y : y < p.y)
+            )
+          )
+            fail('Missing landing under entrance or pad');
+        }
+      }
       if (f.phases?.length && !f.fighters?.some((a) => active(a) && a.marked))
         fail('A phase needs a marked fighter');
       let marked = f.fighters?.some((a) => active(a) && a.marked);
