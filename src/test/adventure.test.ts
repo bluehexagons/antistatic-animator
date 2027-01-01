@@ -1,3 +1,4 @@
+import { checkPieces, outline, landingY } from '../adventure/level';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,6 +30,32 @@ it('distinguishes branches from mandatory checkpoints', () => {
   expect(scaled({ scale: [30, 40, 50] }, 4)).toBe(40);
   expect(scaled({ scale: [1, 2, 3, 4, 5, 6] }, 4)).toBe(5);
 });
+it('fits sloped decks, connected ramps and full height wall faces', () => {
+  const fail = (reason: string) => {
+    throw Error(reason);
+  };
+  const deck = { kind: 'pier', left: -180, right: 180, y: 45, rise: 90 } as const;
+  const wall = { kind: 'scaffold', left: 230, right: 326, y: -270, height: 320 } as const;
+  const lower = { kind: 'walk', left: -220, right: -20, y: -80, rise: 90 } as const;
+  const upper = { kind: 'walk', left: -20, right: 190, y: -170, rise: -60 } as const;
+  checkPieces([deck, wall, lower, upper], fail);
+  expect(landingY(deck, 90)).toBe(-22.5);
+  expect(outline(deck)[1]).toEqual([360, -90]);
+  expect(outline(wall)).toEqual([
+    [0, 0],
+    [96, 0],
+    [96, 288],
+    [70, 320],
+    [26, 320],
+    [0, 288],
+  ]);
+  expect(() => checkPieces([deck, wall, { ...lower, y: -79 }, upper], fail)).toThrow(/Overlapping/);
+  expect(() => checkPieces([deck, { ...wall, left: 160 }], fail)).toThrow(/Overlapping/);
+  expect(() => checkPieces([deck, { ...wall, rise: 2 }], fail)).toThrow(/rise/);
+  expect(() => checkPieces([{ ...deck, rise: -91 }], fail)).toThrow(/rise/);
+  expect(() => checkPieces([deck, { ...wall, height: undefined }], fail)).toThrow(/height/);
+});
+
 it('checks modular landings and lift travel without a stage catalog', () => {
   const project: Project = { stages: new Map(), pairs: [], problems: [] };
   const data: Adventure = {

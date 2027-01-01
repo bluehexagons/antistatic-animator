@@ -144,6 +144,7 @@ export function Inspector({ catalog, schema, data, project, kind, value, set }: 
     if (x.const !== undefined) return x.const;
     if (key === 'pieces' && x.type === 'object')
       return { kind: 'girder', left: -180, right: 180, y: 0 };
+    if (key === 'height' && parent.kind === 'scaffold') return 240;
     if (key === 'travel' && x.type === 'object') return { x: 0, y: -100, ticks: 150 };
     if (x.oneOf || x.anyOf) return initial((x.oneOf ?? x.anyOf)![0], key, path, parent);
     if (x.type === 'array')
@@ -312,8 +313,16 @@ export function Inspector({ catalog, schema, data, project, kind, value, set }: 
       }
       const dedicated = (k: string) =>
         kind === 'encounter' && (k === 'medals' || k === 'fighterMedals');
+      const piece = key === 'pieces';
+      const supported = (k: string) => {
+        if (!piece) return true;
+        if (k === 'height') return row.kind === 'scaffold';
+        if (k === 'travel') return row.kind === 'lift';
+        if (k === 'rise') return row.kind !== 'lift' && row.kind !== 'scaffold';
+        return true;
+      };
       const optional = Object.keys(x.properties ?? {}).filter(
-        (k) => !dedicated(k) && !Object.hasOwn(row, k)
+        (k) => !dedicated(k) && supported(k) && !Object.hasOwn(row, k)
       );
       return (
         <>
@@ -326,7 +335,25 @@ export function Inspector({ catalog, schema, data, project, kind, value, set }: 
             )
               return null;
             const next = path + '.' + k;
-            const child = field(sub, row[k], k, next, (n) => change({ ...row, [k]: n }), row);
+            const child = field(
+              sub,
+              row[k],
+              k,
+              next,
+              (n) => {
+                const updated = { ...row, [k]: n };
+                if (piece && k === 'kind') {
+                  if (n === 'lift' || n === 'scaffold') delete updated.rise;
+                  if (n === 'scaffold') updated.height ??= 240;
+                  else delete updated.height;
+                  if (n === 'lift')
+                    updated.travel ??= initial(x.properties!.travel, 'travel', path, row);
+                  else delete updated.travel;
+                }
+                change(updated);
+              },
+              row
+            );
             const remove = !x.required?.includes(k) && (
               <button
                 title={'Remove ' + k}

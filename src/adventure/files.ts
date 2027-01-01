@@ -1,3 +1,4 @@
+import { checkPieces, landingY } from './level';
 import { readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -136,29 +137,7 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
     if (!!stage === !!level) fail('Choose a stage or a level');
     if (level) {
       if (f.entrances?.length !== 4) fail('Provide four level entrances');
-      if (!level.pieces.some((p) => p.kind === 'girder' || p.kind === 'pier'))
-        fail('Add a solid landing');
-      const extents = level.pieces.map(({ kind, left, right, y, travel }) => {
-        if (right - left < 60 || (travel && right - left > 180)) fail('Check platform width');
-        if ((kind === 'lift') !== !!travel || (travel && !travel.x && !travel.y))
-          fail('Only lifts require travel');
-        const dx = travel?.x ?? 0,
-          dy = travel?.y ?? 0;
-        return {
-          x0: Math.min(left, left + dx),
-          x1: Math.max(right, right + dx),
-          y0: Math.min(y, y + dy),
-          y1: Math.max(y, y + dy) + (kind === 'pier' ? 58 : kind === 'girder' ? 33 : 0),
-        };
-      });
-      for (const [i, a] of extents.entries()) {
-        if (
-          extents
-            .slice(0, i)
-            .some((b) => a.x1 >= b.x0 && b.x1 >= a.x0 && a.y1 >= b.y0 && b.y1 >= a.y0)
-        )
-          fail('Overlapping level pieces');
-      }
+      checkPieces(level.pieces, fail);
     }
     if (stage && ![...project.stages.values()].some((s) => s.name === stage))
       fail('Unknown stage ' + stage);
@@ -177,12 +156,15 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
     if (f.sport) {
       const { mode, charge, travel, maxHits } = f.sport;
       const deck = level?.pieces.find((p) => p.kind === 'girder' || p.kind === 'pier');
-      if (!level || !deck || deck.y !== 0) fail('Sports need a level with a solid deck at zero');
+      if (!level || !deck || deck.y !== 0 || deck.rise)
+        fail('Sports need a level with a solid deck at zero');
       else if (mode === 'egg') {
         if (
           deck.left > -220 ||
           deck.right < 220 ||
-          level.pieces.some((p) => p !== deck && (p.kind !== 'walk' || p.y >= 0))
+          level.pieces.some(
+            (p) => p !== deck && (p.kind !== 'walk' || Math.max(p.y, p.y - (p.rise ?? 0)) >= 0)
+          )
         )
           fail('Cover the egg drop zone with a deck and use fixed grating for shelves');
       } else if (deck.left !== -220 || deck.right !== 220 || level.pieces.length !== 1)
@@ -271,7 +253,7 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
                 p.kind !== 'lift' &&
                 x >= p.left &&
                 x <= p.right &&
-                ('grounded' in point ? y === p.y : y < p.y)
+                ('grounded' in point ? !p.rise && y === p.y : y < landingY(p, x))
             )
           )
             fail('Missing landing under entrance or pad');

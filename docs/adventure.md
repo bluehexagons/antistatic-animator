@@ -53,14 +53,22 @@ Duplicate a modular event such as **relay** or **gallery**. Keep exactly one
 of **Level** and **Stage** on the encounter. In **Level**, choose a site for
 lighting and scenery. **Add to Pieces** adds a solid deck. Choose **Girder**
 or **Pier** for solid ground, **Walk** for a drop-through platform, or
-**Lift** for a moving one. Drag the colored edge on the map, then set its
+**Lift** for a moving one. Choose **Scaffold** for a solid wall with a
+grabbable top and a tapered base. Give it 60–168 units of width and 120–480
+units of **Height**. Drag the colored edge on the map, then set its
 exact left, right and Y coordinates in the inspector. Long decks tile
 automatically. One continuous edge keeps the run free of internal ledges.
+
+Y is the height at the left edge, increasing downward. Add **Rise** to a
+walk, girder or pier to raise the right edge. A negative value makes a
+downhill run. Use at most half the width on a walk and a quarter on a solid
+deck. Walks can meet at a shared endpoint to form a continuous climbing or
+descending path. The map follows the grade and outlines solid undersides.
 
 Give lifts **Travel** with an X and Y offset and the duration of one leg in
 ticks. The dashed outline marks the far end. Leave the entire path clear.
 Use four entrances with fixed surfaces below them. Set a grounded pad's Y to
-the supporting surface. Check every difficulty and try the jump in game.
+the flat supporting surface. Check every difficulty and try the jump in game.
 
 ## Make a mini-game
 

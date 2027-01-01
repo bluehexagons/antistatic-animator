@@ -94,7 +94,9 @@ export type Fight = {
   phases?: { id: string; damage: number; abilities: string[] }[];
 };
 export type LevelPiece = {
-  kind: 'girder' | 'pier' | 'walk' | 'lift';
+  kind: 'girder' | 'pier' | 'walk' | 'lift' | 'scaffold';
+  rise?: number;
+  height?: number;
   left: number;
   right: number;
   y: number;

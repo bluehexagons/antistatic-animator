@@ -1,3 +1,4 @@
+import { outline } from './level';
 import { courseHints } from './course';
 import { Numeric } from './Numeric';
 import { useRef, useState } from 'react';
@@ -83,7 +84,11 @@ export function Placement({
   );
   const pieces = draft.level?.pieces ?? [];
   const ground = draft.level
-    ? pieces.map((p) => ({ a: [p.left, p.y], b: [p.right, p.y] }))
+    ? pieces.flatMap((p) => {
+        const points = outline(p).map(([x, y]) => [p.left + x, p.y + y]);
+        if (points.length > 2) points.push(points[0]);
+        return points.slice(1).map((b, i) => ({ a: points[i], b }));
+      })
     : (stage?.scene.collision ?? [])
         .flatMap((c) => [c, mirroredCollision(stage!, c)])
         .flatMap((c) =>
@@ -117,6 +122,7 @@ export function Placement({
   const [pieceDrag, place] = useState<{
     slot: number;
     anchor: number;
+    offsetY: number;
     left: number;
     y: number;
   } | null>(null);
@@ -217,7 +223,11 @@ export function Placement({
           if (!drag && !pieceDrag) return;
           const p = pointer(e);
           if (pieceDrag) {
-            place({ ...pieceDrag, left: Math.round(p.x - pieceDrag.anchor), y: Math.round(p.y) });
+            place({
+              ...pieceDrag,
+              left: Math.round(p.x - pieceDrag.anchor),
+              y: Math.round(p.y - pieceDrag.offsetY),
+            });
             return;
           }
           if (!drag) return;
@@ -255,8 +265,9 @@ export function Placement({
         <rect x={left} y={top} width={width} height={height} fill="url(#ad-grid)" />
         {pieces.map(({ kind, left, right, y, travel }, i) => {
           const active = pieceDrag?.slot === i;
-          const height = kind === 'girder' ? 33 : kind === 'pier' ? 58 : 0;
-          const color = height ? gold : blue;
+          const points = outline(pieces[i]);
+          const tip = points[1][1];
+          const color = points.length > 2 ? gold : blue;
           const width = right - left;
           return (
             <g
@@ -266,7 +277,7 @@ export function Placement({
               onPointerDown={(e) => {
                 const p = pointer(e);
                 svg.current!.setPointerCapture(e.pointerId);
-                place({ slot: i, anchor: p.x - left, left, y });
+                place({ slot: i, anchor: p.x - left, offsetY: p.y - y, left, y });
               }}
             >
               <title>{[kind, left + ' – ' + right, y].join(' · ')}</title>
@@ -282,21 +293,27 @@ export function Placement({
                   />
                 </g>
               )}
-              {height > 0 && (
-                <rect
-                  width={Math.max(0, width)}
-                  height={height}
+              {points.length > 2 && (
+                <polygon
+                  points={points.map((pair) => pair.join(',')).join(' ')}
                   fill={color}
                   fillOpacity={0.1}
+                  stroke={color}
+                  strokeOpacity={0.55}
+                />
+              )}
+              {kind === 'scaffold' && (
+                <path
+                  d={`M0 0 L${width} ${points[2][1]} M${width} 0 L0 ${points[2][1]}`}
                   stroke={color}
                   strokeOpacity={0.45}
                 />
               )}
-              <line x2={width} stroke={color} strokeWidth={3 * unit} />
-              <line x2={width} stroke="transparent" strokeWidth={14 * unit} />
+              <line x2={width} y2={tip} stroke={color} strokeWidth={3 * unit} />
+              <line x2={width} y2={tip} stroke="transparent" strokeWidth={14 * unit} />
               <text
                 x={width / 2}
-                y={14 * unit}
+                y={tip / 2 + 14 * unit}
                 textAnchor="middle"
                 fontSize={11 * unit}
                 fill={color}
@@ -382,7 +399,7 @@ export function Placement({
       </svg>
       <small>
         {draft.level
-          ? 'Drag pieces by their top edge. Gold decks are solid. Blue platforms allow drop-through. Dashes show lift travel.'
+          ? 'Drag pieces by their top edge. Gold is solid. Braced walls support wall jumps. Blue platforms allow drop-through. Dashes show lift travel.'
           : 'Drag markers in world units. Auto markers show suggested spawns. Drag to pin them.'}
       </small>
       <h3>Reinforcements</h3>
