@@ -135,7 +135,6 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
     };
     if (!!stage === !!level) fail('Choose a stage or a level');
     if (level) {
-      if (f.sport) fail('Sport equipment needs a stage');
       if (f.entrances?.length !== 4) fail('Provide four level entrances');
       if (!level.pieces.some((p) => p.kind === 'girder' || p.kind === 'pier'))
         fail('Add a solid landing');
@@ -177,6 +176,17 @@ export function checkLinks(d: Adventure, raw: Project, assets: Catalog = {}) {
       fail('Specify sport rules and goal together');
     if (f.sport) {
       const { mode, charge, travel, maxHits } = f.sport;
+      const deck = level?.pieces.find((p) => p.kind === 'girder' || p.kind === 'pier');
+      if (!level || !deck || deck.y !== 0) fail('Sports need a level with a solid deck at zero');
+      else if (mode === 'egg') {
+        if (
+          deck.left > -220 ||
+          deck.right < 220 ||
+          level.pieces.some((p) => p !== deck && (p.kind !== 'walk' || p.y >= 0))
+        )
+          fail('Cover the egg drop zone with a deck and use fixed grating for shelves');
+      } else if (deck.left !== -220 || deck.right !== 220 || level.pieces.length !== 1)
+        fail('Sport equipment needs one clear deck from -220 to 220');
       if (
         !f.timeLimit ||
         kind !== 'minigame' ||

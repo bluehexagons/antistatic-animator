@@ -148,7 +148,10 @@ it('previews four distinct ranks and rejects unreachable launch rules in any dif
     encounters: [
       {
         id: 'launch',
-        stage: 'Room',
+        level: {
+          site: 'yard',
+          pieces: [{ kind: 'girder', left: -220, right: 220, y: 0 }],
+        },
         kind: 'minigame',
         goal: 'aim',
         title: 'launch',
@@ -157,6 +160,7 @@ it('previews four distinct ranks and rejects unreachable launch rules in any dif
         fight: {
           goal: 'sport',
           label: 'distance',
+          entrances: [-44, 44, -90, 90].map((x) => ({ x, y: -14 })),
           timeLimit: 300,
           sport: { mode: 'launch', target: 6, charge: 30, maxHits: 3 },
         },
@@ -165,9 +169,52 @@ it('previews four distinct ranks and rejects unreachable launch rules in any dif
   };
   const sport = game.encounters[0].fight.sport!;
   checkLinks(game, project);
+  const deck = game.encounters[0].level!.pieces[0];
+  deck.left = -210;
+  expect(() => checkLinks(game, project)).toThrow(/one clear deck/);
+  deck.left = -220;
   sport.maxHits = 4;
   expect(() => checkLinks(game, project)).toThrow(/hit count/);
   sport.maxHits = 3;
   sport.target = { scale: [6, 8, 10, 6, 8, 150] };
   expect(() => checkLinks(game, project)).toThrow(/launch distance/);
+});
+
+it('allows fixed shelves above the egg drop zone and keeps a floor under every drop', () => {
+  const project = { stages: new Map(), pairs: [], problems: [] };
+  const game: Adventure = {
+    campaign: { title: 'demo', help: 'intro', nodes: [] },
+    abilities: {},
+    variants: {},
+    encounters: [
+      {
+        id: 'catch',
+        kind: 'minigame',
+        goal: 'aim',
+        title: 'catch',
+        score: 'points',
+        level: {
+          site: 'dock',
+          pieces: [
+            { kind: 'pier', left: -245, right: 245, y: 0 },
+            { kind: 'walk', left: -105, right: 23, y: -90 },
+          ],
+        },
+        fight: {
+          goal: 'sport',
+          label: 'catch',
+          timeLimit: 600,
+          entrances: [-44, 44, -90, 90].map((x) => ({ x, y: -14 })),
+          sport: { mode: 'egg', target: 5 },
+        },
+      },
+    ],
+  };
+  checkLinks(game, project);
+  const [deck, shelf] = game.encounters[0].level!.pieces;
+  deck.right = 200;
+  expect(() => checkLinks(game, project)).toThrow(/egg drop zone/);
+  deck.right = 245;
+  shelf.kind = 'pier';
+  expect(() => checkLinks(game, project)).toThrow(/egg drop zone/);
 });

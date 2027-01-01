@@ -81,6 +81,11 @@ a time limit in ticks. Solo times are stored separately for each fighter.
   Switch difficulty and party size to check for gaps and unreachable jumps.
   Playtest always starts at the first active round.
 
+For a sport, use **Level**. The game mounts boards, the net or a runway
+according to the event. Keep the deck clear and set it from −220 to 220 at
+Y = 0. Egg Training can use a wider deck and **Walk** shelves above it.
+New drops allow reaction time above the highest shelf under the egg.
+
 ## Build a puzzle or a rematch
 
 Use **Adventure → Encounters** with a game checkout that includes these fields.
