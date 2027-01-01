@@ -225,7 +225,11 @@ npm run --silent play -- encounter - --game ../antistatic <<'JSON'
   "encounter": "relay",
   "players": ["Silicon"],
   "difficulty": "normal",
-  "steps": [{ "frames": 160, "input": { "hmove": 1 } }],
+  "steps": [
+    { "frames": 16, "input": { "hmove": 1 } },
+    { "frames": 18, "input": { "hmove": 1, "jump": 1 } },
+    { "frames": 84, "input": { "hmove": 1 } }
+  ],
   "expect": "won"
 }
 JSON
